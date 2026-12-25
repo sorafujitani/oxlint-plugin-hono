@@ -1,0 +1,7 @@
+minimumReleaseAgeExclude:
+  - eslint-plugin-hono@1.5.0
+# The published reference imports this package without declaring it.
+packageExtensions:
+  eslint-plugin-hono@1.5.0:
+    dependencies:
+      '@typescript-eslint/utils': 8.77.0
