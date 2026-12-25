@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const statements = (n: number) =>
   Array.from({ length: n }, (_, i) => `doSomething(${i});`).join('\n');
@@ -82,7 +82,15 @@ export default {
     {
       code: `app.get('/report'.replace(/report/, () => 'summary'), ${handlerOf(4)});`,
       options: [{ max: 3 }],
-      errors: [{ messageId: 'tooManyLines' }],
+      errors: [
+        {
+          line: 1,
+          column: 54,
+          endColumn: 61,
+          data: { count: 4, max: 3 },
+          messageId: 'tooManyLines',
+        },
+      ],
     },
     {
       code: `app.on(['GET', 'POST'].filter((m) => enabled(m)), '/x', ${handlerOf(4)});`,
@@ -242,4 +250,4 @@ export default {
       errors: [{ messageId: 'tooManyLines', data: { count: 8, max: 5 }, line: 2 }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

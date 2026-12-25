@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -98,7 +98,15 @@ export default {
         const app = new Hono();
         app.get('/users/:id/posts/:id', (c) => c.text('ok'));
       `,
-      errors: [{ messageId: 'duplicateParam' }],
+      errors: [
+        {
+          line: 3,
+          column: 16,
+          endColumn: 38,
+          data: { routePath: '/users/:id/posts/:id', paramName: 'id' },
+          messageId: 'duplicateParam',
+        },
+      ],
     },
     {
       code: `
@@ -215,4 +223,4 @@ export default {
       errors: [{ messageId: 'duplicateParam' }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

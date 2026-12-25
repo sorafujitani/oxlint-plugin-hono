@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -63,7 +63,7 @@ export default {
           app.get('/', (c) => c.text('ok'));
           app.use('*', (c, next) => next());
         `,
-      errors: [{ messageId: 'placeMiddlewareBeforeRoutes' }],
+      errors: [{ line: 5, column: 10, endColumn: 43, messageId: 'placeMiddlewareBeforeRoutes' }],
     },
     {
       code: `
@@ -75,4 +75,4 @@ export default {
       errors: [{ messageId: 'placeMiddlewareBeforeRoutes' }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

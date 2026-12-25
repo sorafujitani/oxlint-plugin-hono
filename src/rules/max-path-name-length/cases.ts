@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const SEG_30 = 'a'.repeat(30);
 const SEG_31 = 'a'.repeat(31);
@@ -33,6 +33,9 @@ export default {
       code: `app.get('/${SEG_31}', (c) => c.text('ok'));`,
       errors: [
         {
+          line: 1,
+          column: 8,
+          endColumn: 42,
           messageId: 'tooLong',
           data: { segment: SEG_31, path: `/${SEG_31}`, length: 31, max: 30 },
         },
@@ -103,4 +106,4 @@ export default {
       })),
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

@@ -1,4 +1,5 @@
-import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
+import type { CreateOnceRule, ESTree, Variable, FixFn } from '@oxlint/plugins';
+import { findVariable, type Identifier } from '../../utils';
 import {
   getInstanceRoot,
   isHonoMethodCall,
@@ -6,15 +7,11 @@ import {
   unwrapTypeAssertions,
 } from '../../instances';
 import { getStaticString } from '../../paths';
-import { createRule, findVariable } from '../../utils';
 
-type Options = [
-  {
-    prefixes?: string[];
-    suffixes?: string[];
-  },
-];
-type MessageIds = 'mismatch';
+type Options = {
+  prefixes?: string[];
+  suffixes?: string[];
+};
 
 const RESERVED_WORDS = new Set([
   'await',
@@ -69,8 +66,8 @@ const RESERVED_WORDS = new Set([
 
 const IDENTIFIER_PATTERN = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
 
-function isShorthandValue(identifier: TSESTree.Node): boolean {
-  let value: TSESTree.Node = identifier;
+function isShorthandValue(identifier: ESTree.Node): boolean {
+  let value: ESTree.Node = identifier;
   if (value.parent?.type === 'AssignmentPattern' && value.parent.left === value) {
     value = value.parent;
   }
@@ -103,8 +100,7 @@ function toExpectedName(path: string): string | null {
   return name;
 }
 
-export const basepathVariableName = createRule<Options, MessageIds>({
-  name: 'basepath-variable-name',
+export const basepathVariableName: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -133,8 +129,9 @@ export const basepathVariableName = createRule<Options, MessageIds>({
     messages: {
       mismatch: "Variable '{{name}}' should be named '{{expected}}' to match basePath('{{path}}').",
     },
+    defaultOptions: [{ prefixes: [], suffixes: [] }],
   },
-  defaultOptions: [{ prefixes: [], suffixes: [] }],
+
   createOnce(context) {
     let prefixes: string[];
     let suffixes: string[];
@@ -150,7 +147,7 @@ export const basepathVariableName = createRule<Options, MessageIds>({
       return names;
     }
 
-    function isHonoInstance(node: TSESTree.Node, seen: Set<TSESLint.Scope.Variable>): boolean {
+    function isHonoInstance(node: ESTree.Node, seen: Set<Variable>): boolean {
       const value = unwrapTypeAssertions(node);
 
       if (isNewHono(value)) return true;
@@ -160,7 +157,12 @@ export const basepathVariableName = createRule<Options, MessageIds>({
       const variable = findVariable(context.sourceCode.getScope(value), value.name);
       if (!variable || seen.has(variable) || variable.defs.length !== 1) return false;
       const def = variable.defs[0];
-      if (def.type !== 'Variable' || def.node.id.type !== 'Identifier' || !def.node.init) {
+      if (
+        def.type !== 'Variable' ||
+        def.node.type !== 'VariableDeclarator' ||
+        def.node.id.type !== 'Identifier' ||
+        !def.node.init
+      ) {
         return false;
       }
       const declaredId = def.node.id;
@@ -174,24 +176,24 @@ export const basepathVariableName = createRule<Options, MessageIds>({
     }
 
     function buildFix(
-      declarator: TSESTree.VariableDeclarator,
-      id: TSESTree.Identifier,
+      declarator: ESTree.VariableDeclarator,
+      id: Identifier,
       expected: string,
-    ): TSESLint.ReportFixFunction | null {
+    ): FixFn | undefined {
       const variable = context.sourceCode
         .getDeclaredVariables(declarator)
         .find((candidate) => candidate.name === id.name);
-      if (!variable) return null;
+      if (!variable) return undefined;
 
-      if (variable.defs.length !== 1) return null;
+      if (variable.defs.length !== 1) return undefined;
 
-      if (declarator.parent.parent?.type === 'ExportNamedDeclaration') return null;
+      if (declarator.parent.parent?.type === 'ExportNamedDeclaration') return undefined;
       if (
         variable.references.some(
           (reference) => reference.identifier.parent?.type === 'ExportSpecifier',
         )
       ) {
-        return null;
+        return undefined;
       }
 
       const scopes = new Set([
@@ -199,14 +201,14 @@ export const basepathVariableName = createRule<Options, MessageIds>({
         ...variable.references.map((reference) => reference.from),
       ]);
       for (const scope of scopes) {
-        if (findVariable(scope, expected)) return null;
+        if (findVariable(scope, expected)) return undefined;
       }
       const globalScope = context.sourceCode.scopeManager?.globalScope;
       if (globalScope?.through.some((reference) => reference.identifier.name === expected)) {
-        return null;
+        return undefined;
       }
 
-      const identifiers = new Set<TSESTree.Identifier | TSESTree.JSXIdentifier>([
+      const identifiers = new Set<Identifier | ESTree.JSXIdentifier>([
         id,
         ...variable.references.map((reference) => reference.identifier),
       ]);
@@ -240,8 +242,9 @@ export const basepathVariableName = createRule<Options, MessageIds>({
 
     return {
       before() {
-        prefixes = context.options[0]?.prefixes ?? [];
-        suffixes = context.options[0]?.suffixes ?? [];
+        const options = context.options[0] as Options | undefined;
+        prefixes = options?.prefixes ?? [];
+        suffixes = options?.suffixes ?? [];
       },
       VariableDeclarator(node) {
         if (node.id.type !== 'Identifier' || !node.init) return;
@@ -272,4 +275,4 @@ export const basepathVariableName = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

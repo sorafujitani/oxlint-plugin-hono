@@ -1,29 +1,25 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 
-type Options = [
-  {
-    order: string[];
-  },
-];
+type Options = {
+  order?: string[];
+};
 
 const DEFAULT_ORDER = ['use', 'all', 'get', 'post', 'put', 'patch', 'delete', 'options', 'on'];
 
 type RouteDefinition = {
   instance: string | null;
   path: string;
-  methods: { name: string; node: TSESTree.MemberExpression }[];
-  statement: TSESTree.Statement;
+  methods: { name: string; node: ESTree.MemberExpression }[];
+  statement: ESTree.Statement;
 };
 
-export const routeGrouping = createRule<Options, 'routeGroup' | 'methodOrder' | 'instanceGroup'>({
-  name: 'route-grouping',
+export const routeGrouping: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
       description: 'Enforce grouping and ordering of routes by HTTP method and Hono instance',
     },
-    fixable: 'code',
+
     schema: [
       {
         type: 'object',
@@ -44,16 +40,16 @@ export const routeGrouping = createRule<Options, 'routeGroup' | 'methodOrder' | 
       instanceGroup:
         "All routes for '{{instance}}' should be defined together before defining routes for another instance.",
     },
+    defaultOptions: [
+      {
+        order: DEFAULT_ORDER,
+      },
+    ],
   },
-  defaultOptions: [
-    {
-      order: DEFAULT_ORDER,
-    },
-  ],
   createOnce(context) {
     let order: string[];
 
-    function getRootIdentifierName(node: TSESTree.MemberExpression): string | null {
+    function getRootIdentifierName(node: ESTree.MemberExpression): string | null {
       let current = node.object;
       while (current.type === 'MemberExpression') {
         current = current.object;
@@ -65,10 +61,10 @@ export const routeGrouping = createRule<Options, 'routeGroup' | 'methodOrder' | 
     }
 
     function getMethodChain(
-      node: TSESTree.CallExpression,
-    ): { name: string; node: TSESTree.MemberExpression }[] {
-      const methods: { name: string; node: TSESTree.MemberExpression }[] = [];
-      let current: TSESTree.Expression | TSESTree.Super = node;
+      node: ESTree.CallExpression,
+    ): { name: string; node: ESTree.MemberExpression }[] {
+      const methods: { name: string; node: ESTree.MemberExpression }[] = [];
+      let current: ESTree.Expression | ESTree.Super = node;
 
       while (current.type === 'CallExpression') {
         if (
@@ -92,9 +88,9 @@ export const routeGrouping = createRule<Options, 'routeGroup' | 'methodOrder' | 
       return methods;
     }
 
-    function getRoutePath(node: TSESTree.CallExpression): string | null {
-      const stack: TSESTree.CallExpression[] = [];
-      let temp: TSESTree.Expression | TSESTree.Super = node;
+    function getRoutePath(node: ESTree.CallExpression): string | null {
+      const stack: ESTree.CallExpression[] = [];
+      let temp: ESTree.Expression | ESTree.Super = node;
       while (temp.type === 'CallExpression') {
         stack.push(temp);
         if (temp.callee.type === 'MemberExpression') {
@@ -120,7 +116,7 @@ export const routeGrouping = createRule<Options, 'routeGroup' | 'methodOrder' | 
       return null;
     }
 
-    function checkBlock(node: TSESTree.BlockStatement | TSESTree.Program) {
+    function checkBlock(node: ESTree.BlockStatement | ESTree.Program) {
       const routes: RouteDefinition[] = [];
       const honoInstances = new Set<string>();
 
@@ -248,10 +244,11 @@ export const routeGrouping = createRule<Options, 'routeGroup' | 'methodOrder' | 
 
     return {
       before() {
-        order = context.options[0]?.order || DEFAULT_ORDER;
+        const options = context.options[0] as Options | undefined;
+        order = options?.order || DEFAULT_ORDER;
       },
       Program: checkBlock,
       BlockStatement: checkBlock,
     };
   },
-});
+};

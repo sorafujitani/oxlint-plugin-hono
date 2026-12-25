@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -34,8 +34,7 @@ export default {
         if (true) {
           return next();
         }
-        await next(); // This is technically unreachable code, but if reachable it would be double next.\x20
-                      // ESLint CodePath handles reachability.
+        await next();
       };
     `,
   ],
@@ -47,7 +46,7 @@ export default {
           await next();
         };
       `,
-      errors: [{ messageId: 'multipleNext' }],
+      errors: [{ line: 4, column: 16, endColumn: 22, messageId: 'multipleNext' }],
     },
     {
       code: `
@@ -71,4 +70,4 @@ export default {
       errors: [{ messageId: 'multipleNext' }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

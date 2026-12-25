@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const KEBAB = '^(/([a-z0-9]+(-[a-z0-9]+)*|:[a-zA-Z]+))*/?$';
 
@@ -56,7 +56,15 @@ export default {
     {
       code: `app.get('/getUsers', (c) => c.text('ok'));`,
       options: [{ mustMatch: KEBAB }],
-      errors: [{ messageId: 'mustMatch', data: { path: '/getUsers', pattern: KEBAB } }],
+      errors: [
+        {
+          line: 1,
+          column: 8,
+          endColumn: 19,
+          messageId: 'mustMatch',
+          data: { path: '/getUsers', pattern: KEBAB },
+        },
+      ],
     },
     {
       code: `app.post('/users/', handler);`,
@@ -144,4 +152,4 @@ export default {
       ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

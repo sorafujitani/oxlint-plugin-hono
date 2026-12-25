@@ -1,20 +1,15 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { createHandlerResolver, type FunctionNode } from '../../handlers';
 
-type Options = [
-  {
-    max?: number;
-    skipBlankLines?: boolean;
-    skipComments?: boolean;
-  },
-];
-type MessageIds = 'tooManyLines';
+type Options = {
+  max?: number;
+  skipBlankLines?: boolean;
+  skipComments?: boolean;
+};
 
 const DEFAULT_MAX = 40;
 
-export const maxLinesInHandler = createRule<Options, MessageIds>({
-  name: 'max-lines-in-handler',
+export const maxLinesInHandler: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -41,8 +36,9 @@ export const maxLinesInHandler = createRule<Options, MessageIds>({
     messages: {
       tooManyLines: 'Route handler has too many lines ({{count}}). Maximum allowed is {{max}}.',
     },
+    defaultOptions: [{ max: DEFAULT_MAX }],
   },
-  defaultOptions: [{ max: DEFAULT_MAX }],
+
   createOnce(context) {
     let max: number;
     let skipBlankLines: boolean;
@@ -70,7 +66,7 @@ export const maxLinesInHandler = createRule<Options, MessageIds>({
       return lines;
     }
 
-    function countLines(handler: TSESTree.Node, commentLines: Set<number>): number {
+    function countLines(handler: ESTree.Node, commentLines: Set<number>): number {
       const { start, end } = handler.loc;
       if (!skipBlankLines && !skipComments) return end.line - start.line + 1;
       let count = 0;
@@ -88,10 +84,11 @@ export const maxLinesInHandler = createRule<Options, MessageIds>({
 
     return {
       before() {
+        const options = context.options[0] as Options | undefined;
         reset();
-        max = context.options[0]?.max ?? DEFAULT_MAX;
-        skipBlankLines = context.options[0]?.skipBlankLines ?? false;
-        skipComments = context.options[0]?.skipComments ?? false;
+        max = options?.max ?? DEFAULT_MAX;
+        skipBlankLines = options?.skipBlankLines ?? false;
+        skipComments = options?.skipComments ?? false;
       },
       after: reset,
       CallExpression(node) {
@@ -101,7 +98,7 @@ export const maxLinesInHandler = createRule<Options, MessageIds>({
         const commentLines = skipComments ? getCommentOnlyLines() : new Set<number>();
         for (const handler of handlers) {
           const count = countLines(handler, commentLines);
-          if (count <= max) continue;
+          if (count <= max || !handler.body) continue;
           context.report({
             node: handler,
             loc: { start: handler.loc.start, end: handler.body.loc.start },
@@ -112,4 +109,4 @@ export const maxLinesInHandler = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

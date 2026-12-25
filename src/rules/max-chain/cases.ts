@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const gets = (n: number) =>
   Array.from({ length: n }, (_, i) => `.get('/p${i}', (c) => c.text('${i}'))`).join('');
@@ -75,7 +75,7 @@ export default {
     {
       code: `(new Hono().get('/a', h).get('/b', h) as Hono).get('/c', h);`,
       options: [{ max: 1 }],
-      errors: [{ messageId: 'tooLongChain', data: { count: 3, max: 1 }, line: 1, column: 26 }],
+      errors: [{ messageId: 'tooLongChain', data: { count: 3, max: 1 }, line: 1, column: 25 }],
     },
     {
       code: `const app = (new Hono()${gets(4)} as Hono).get('/last', h);`,
@@ -101,4 +101,4 @@ export default {
       ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

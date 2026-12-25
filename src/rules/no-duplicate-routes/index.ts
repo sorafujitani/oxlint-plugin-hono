@@ -1,10 +1,7 @@
-import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
+import type { CreateOnceRule, ESTree, Variable } from '@oxlint/plugins';
+import { findVariable } from '../../utils';
 import { ROUTE_METHODS } from '../../instances';
 import { getStaticString, splitRoutingPath } from '../../paths';
-import { createRule, findVariable } from '../../utils';
-
-type Options = [];
-type MessageIds = 'duplicateRoute' | 'shadowedByAll' | 'duplicateMountedRoute';
 
 const METHOD_ALL = 'ALL';
 
@@ -37,7 +34,7 @@ type RouteTable = {
   entries: RouteEntry[];
   /** Method → normalized path → first non-middleware registration index. */
   first: Map<string, Map<string, number>>;
-  home: TSESTree.Node;
+  home: ESTree.Node;
 };
 
 type InstanceRef = {
@@ -94,27 +91,25 @@ function matchKey(path: string, strict: boolean): string {
   return key;
 }
 
-function isFunction(
-  node: TSESTree.Node,
-): node is TSESTree.ArrowFunctionExpression | TSESTree.FunctionExpression {
+function isFunction(node: ESTree.Node): node is ESTree.ArrowFunctionExpression | ESTree.Function {
   return node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression';
 }
 
-function startsWithHandler(args: TSESTree.CallExpressionArgument[]): boolean {
+function startsWithHandler(args: ESTree.Argument[]): boolean {
   const first = args[0];
   if (!first || getStaticString(first) !== null) return false;
   return isFunction(first) || first.type === 'CallExpression' || args.length === 1;
 }
 
-function reportTarget(node: TSESTree.CallExpression): TSESTree.Node {
+function reportTarget(node: ESTree.CallExpression): ESTree.Node {
   return node.callee.type === 'MemberExpression' ? node.callee.property : node;
 }
 
-function hasMiddlewareLikeHandler(handlers: TSESTree.Node[]): boolean {
+function hasMiddlewareLikeHandler(handlers: ESTree.Node[]): boolean {
   return handlers.some((handler) => isFunction(handler) && handler.params.length >= 2);
 }
 
-function getHome(node: TSESTree.Node): TSESTree.Node {
+function getHome(node: ESTree.Node): ESTree.Node {
   let current = node.parent;
   while (current) {
     if (
@@ -130,7 +125,7 @@ function getHome(node: TSESTree.Node): TSESTree.Node {
   return node;
 }
 
-function runsUnconditionallyIn(node: TSESTree.Node, home: TSESTree.Node): boolean {
+function runsUnconditionallyIn(node: ESTree.Node, home: ESTree.Node): boolean {
   let current = node.parent;
   while (current) {
     if (current === home) return true;
@@ -140,8 +135,7 @@ function runsUnconditionallyIn(node: TSESTree.Node, home: TSESTree.Node): boolea
   return false;
 }
 
-export const noDuplicateRoutes = createRule<Options, MessageIds>({
-  name: 'no-duplicate-routes',
+export const noDuplicateRoutes: CreateOnceRule = {
   meta: {
     type: 'problem',
     docs: {
@@ -158,12 +152,12 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
         "Mounting at '{{mountPath}}' registers '{{method}} {{path}}', which is already registered on line {{line}}.",
     },
   },
-  defaultOptions: [],
-  createOnce(context) {
-    const nodeRefs = new Map<TSESTree.Node, InstanceRef>();
-    const variableRefs = new Map<TSESLint.Scope.Variable, InstanceRef>();
 
-    function resolveRef(node: TSESTree.Node): InstanceRef | undefined {
+  createOnce(context) {
+    const nodeRefs = new Map<ESTree.Node, InstanceRef>();
+    const variableRefs = new Map<Variable, InstanceRef>();
+
+    function resolveRef(node: ESTree.Node): InstanceRef | undefined {
       const direct = nodeRefs.get(node);
       if (direct) return direct;
 
@@ -213,7 +207,7 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
       ref: InstanceRef,
       method: string,
       path: string,
-      node: TSESTree.CallExpression,
+      node: ESTree.CallExpression,
       middlewareLike: boolean,
     ) {
       if (ref.prefix === null) return;
@@ -237,10 +231,10 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
       }
     }
 
-    function handleRouteMethod(ref: InstanceRef, node: TSESTree.CallExpression, name: string) {
+    function handleRouteMethod(ref: InstanceRef, node: ESTree.CallExpression, name: string) {
       const method = name.toUpperCase();
       const [first, ...rest] = node.arguments;
-      let handlers: TSESTree.Node[];
+      let handlers: ESTree.Node[];
       let path: string | null;
 
       if (startsWithHandler(node.arguments)) {
@@ -260,7 +254,7 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
       ref.lastMethods.add(method);
     }
 
-    function handleOn(ref: InstanceRef, node: TSESTree.CallExpression) {
+    function handleOn(ref: InstanceRef, node: ESTree.CallExpression) {
       const [methodArg, pathArg, ...handlers] = node.arguments;
 
       const methodNodes = methodArg?.type === 'ArrayExpression' ? methodArg.elements : [methodArg];
@@ -285,12 +279,12 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
       }
     }
 
-    function handleUse(ref: InstanceRef, node: TSESTree.CallExpression) {
+    function handleUse(ref: InstanceRef, node: ESTree.CallExpression) {
       ref.lastMethods = new Set();
       ref.path = startsWithHandler(node.arguments) ? '*' : getStaticString(node.arguments[0]);
     }
 
-    function handleRoute(ref: InstanceRef, node: TSESTree.CallExpression) {
+    function handleRoute(ref: InstanceRef, node: ESTree.CallExpression) {
       const [pathArg, subArg] = node.arguments;
       const mountPath = getStaticString(pathArg);
       if (mountPath === null || ref.prefix === null || !subArg) return;
@@ -362,7 +356,7 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
         });
       },
 
-      'CallExpression:exit'(node: TSESTree.CallExpression) {
+      'CallExpression:exit'(node: ESTree.CallExpression) {
         if (
           node.callee.type !== 'MemberExpression' ||
           node.callee.computed ||
@@ -404,7 +398,7 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
         nodeRefs.set(node, ref);
       },
 
-      'VariableDeclarator:exit'(node: TSESTree.VariableDeclarator) {
+      'VariableDeclarator:exit'(node: ESTree.VariableDeclarator) {
         if (!node.init || node.id.type !== 'Identifier') return;
 
         const ref = resolveRef(node.init);
@@ -419,4 +413,4 @@ export const noDuplicateRoutes = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

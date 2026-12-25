@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -53,7 +53,15 @@ export default {
           c.json({ message: 'hello' });
         });
       `,
-      errors: [{ messageId: 'unusedContextResponse' }],
+      errors: [
+        {
+          line: 3,
+          column: 10,
+          endColumn: 38,
+          data: { methodName: 'c.json()' },
+          messageId: 'unusedContextResponse',
+        },
+      ],
     },
     {
       code: `
@@ -99,4 +107,4 @@ export default {
       errors: [{ messageId: 'unusedContextResponse' }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

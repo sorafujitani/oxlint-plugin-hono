@@ -1,8 +1,8 @@
-import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
-import { ROUTE_METHODS, unwrapTypeAssertions } from './instances';
+import type { ESTree, Context } from '@oxlint/plugins';
 import { findVariable } from './utils';
+import { ROUTE_METHODS, unwrapTypeAssertions } from './instances';
 
-export function getStaticString(node: TSESTree.Node | null | undefined): string | null {
+export function getStaticString(node: ESTree.Node | null | undefined): string | null {
   if (!node) return null;
   if (node.type === 'Literal' && typeof node.value === 'string') {
     return node.value;
@@ -42,11 +42,8 @@ export function splitRoutingPath(path: string): string[] {
   return segments;
 }
 
-export function pathVisitor(
-  context: { sourceCode: Readonly<TSESLint.SourceCode> },
-  check: (node: TSESTree.Node, path: string) => void,
-) {
-  function canBeHandler(node: TSESTree.CallExpressionArgument | undefined): boolean {
+export function pathVisitor(context: Context, check: (node: ESTree.Node, path: string) => void) {
+  function canBeHandler(node: ESTree.Argument | undefined): boolean {
     if (!node) return false;
     const value = unwrapTypeAssertions(node);
     if (NON_HANDLER_TYPES.has(value.type)) return false;
@@ -57,6 +54,8 @@ export function pathVisitor(
     const def = variable.defs[0];
     if (
       def.type !== 'Variable' ||
+      def.node.type !== 'VariableDeclarator' ||
+      def.parent?.type !== 'VariableDeclaration' ||
       def.parent.kind !== 'const' ||
       def.node.id.type !== 'Identifier' ||
       !def.node.init
@@ -66,13 +65,13 @@ export function pathVisitor(
     return !NON_HANDLER_TYPES.has(unwrapTypeAssertions(def.node.init).type);
   }
 
-  function visit(node: TSESTree.Node | null | undefined) {
+  function visit(node: ESTree.Node | null | undefined) {
     if (!node) return;
     const path = getStaticString(node);
     if (path !== null) check(node, path);
   }
 
-  return (node: TSESTree.CallExpression) => {
+  return (node: ESTree.CallExpression) => {
     const { callee, arguments: args } = node;
     if (
       callee.type !== 'MemberExpression' ||

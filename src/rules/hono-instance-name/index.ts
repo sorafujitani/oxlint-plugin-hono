@@ -1,13 +1,10 @@
+import type { CreateOnceRule } from '@oxlint/plugins';
 import { getInstanceRoot, isNewHono } from '../../instances';
-import { createRule } from '../../utils';
 
-type Options = [
-  {
-    prefixes?: string[];
-    suffixes?: string[];
-  },
-];
-type MessageIds = 'missingPrefix' | 'missingSuffix' | 'noConvention';
+type Options = {
+  prefixes?: string[];
+  suffixes?: string[];
+};
 
 function hasPrefix(name: string, prefix: string): boolean {
   if (!name.startsWith(prefix)) return false;
@@ -20,8 +17,7 @@ function formatList(values: string[]): string {
   return values.map((value) => `'${value}'`).join(', ');
 }
 
-export const honoInstanceName = createRule<Options, MessageIds>({
-  name: 'hono-instance-name',
+export const honoInstanceName: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -52,8 +48,9 @@ export const honoInstanceName = createRule<Options, MessageIds>({
       noConvention:
         "hono/hono-instance-name is enabled, but neither 'prefixes' nor 'suffixes' is configured, so no naming convention is enforced.",
     },
+    defaultOptions: [{ prefixes: [], suffixes: [] }],
   },
-  defaultOptions: [{ prefixes: [], suffixes: [] }],
+
   createOnce(context) {
     let prefixes: string[];
     let suffixes: string[];
@@ -62,8 +59,9 @@ export const honoInstanceName = createRule<Options, MessageIds>({
 
     return {
       before() {
-        prefixes = context.options[0]?.prefixes ?? [];
-        suffixes = context.options[0]?.suffixes ?? [];
+        const options = context.options[0] as Options | undefined;
+        prefixes = options?.prefixes ?? [];
+        suffixes = options?.suffixes ?? [];
         hasConvention = prefixes.length > 0 || suffixes.length > 0;
         reportedNoConvention = false;
       },
@@ -98,4 +96,4 @@ export const honoInstanceName = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

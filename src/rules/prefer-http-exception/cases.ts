@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -17,6 +17,9 @@ export default {
       code: `throw new Error('Not Found');`,
       errors: [
         {
+          line: 1,
+          column: 6,
+          endColumn: 28,
           message:
             'Prefer using HTTPException(404, { message: "Not Found" }) instead of throwing a generic Error with HTTP status message.',
         },
@@ -59,4 +62,4 @@ export default {
       ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

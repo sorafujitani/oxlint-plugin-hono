@@ -1,8 +1,4 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
-
-type Options = [];
-type MessageIds = 'paramMismatch';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 
 const TARGET_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'all'];
 
@@ -16,7 +12,7 @@ function getRouteParams(path: string): string[] {
   return params;
 }
 
-function isParamCall(node: TSESTree.CallExpression, contextName: string): boolean {
+function isParamCall(node: ESTree.CallExpression, contextName: string): boolean {
   const { callee } = node;
   return (
     callee.type === 'MemberExpression' &&
@@ -30,8 +26,7 @@ function isParamCall(node: TSESTree.CallExpression, contextName: string): boolea
   );
 }
 
-export const paramNameMismatch = createRule<Options, MessageIds>({
-  name: 'param-name-mismatch',
+export const paramNameMismatch: CreateOnceRule = {
   meta: {
     type: 'problem',
     docs: {
@@ -43,15 +38,15 @@ export const paramNameMismatch = createRule<Options, MessageIds>({
         "Parameter '{{paramName}}' is not defined in the route path '{{routePath}}'. Expected one of: {{expectedParams}}",
     },
   },
-  defaultOptions: [],
+
   createOnce(context) {
     function validateHandler(
-      handlerNode: TSESTree.Node,
+      handlerNode: ESTree.Node,
       contextParamName: string,
       definedParams: string[],
       routePath: string,
     ) {
-      function visit(node: TSESTree.Node) {
+      function visit(node: ESTree.Node) {
         if (node.type === 'CallExpression' && isParamCall(node, contextParamName)) {
           const param = node.arguments[0];
           if (
@@ -71,7 +66,7 @@ export const paramNameMismatch = createRule<Options, MessageIds>({
           }
         }
 
-        type Child = TSESTree.Node | (TSESTree.Node | null)[] | null | undefined;
+        type Child = ESTree.Node | (ESTree.Node | null)[] | null | undefined;
         // SAFETY: visitorKeys selects only child nodes and lists.
         const children = node as unknown as Record<string, Child>;
         for (const key of context.sourceCode.visitorKeys[node.type] ?? []) {
@@ -110,10 +105,10 @@ export const paramNameMismatch = createRule<Options, MessageIds>({
           if (handler.type !== 'ArrowFunctionExpression' && handler.type !== 'FunctionExpression')
             continue;
           const contextParam = handler.params[0];
-          if (contextParam?.type !== 'Identifier') continue;
+          if (!handler.body || contextParam?.type !== 'Identifier') continue;
           validateHandler(handler.body, contextParam.name, definedParams, path.value);
         }
       },
     };
   },
-});
+};

@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -211,6 +211,8 @@ export default {
           messageId: 'duplicateRoute',
           data: { method: 'GET', path: '/', line: 9 },
           line: 10,
+          column: 12,
+          endColumn: 15,
         },
       ],
     },
@@ -518,4 +520,4 @@ export default {
       ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

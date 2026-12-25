@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
-import upstream from 'eslint-plugin-hono';
-import { candidate, config, lint, reference, workspace } from './oxlint.mjs';
+import * as presets from 'oxlint-plugin-hono/oxlint';
+import { config, lint, workspace } from './oxlint.mjs';
 
 const runs = 8;
 function median(samples) {
@@ -28,31 +28,29 @@ function benchmark(files, routesPerFile, preset) {
       writeFileSync(join(cwd, `app-${f}.ts`), code.join('\n'));
     }
 
-    const samples = [[], []];
-    let expected;
-    for (let pass = 0; pass <= runs; pass++) {
-      for (const index of pass % 2 ? [1, 0] : [0, 1]) {
-        config(cwd, [reference, candidate][index], { rules: upstream.configs[preset].rules });
-        const start = performance.now();
-        const findings = lint(cwd, files);
-        const elapsed = performance.now() - start;
-        const result = findings.map((d) => JSON.stringify(d)).sort();
-        assert.ok(result.length >= files);
-        expected ??= result;
-        assert.deepEqual(result, expected);
-        if (pass > 0) samples[index].push(elapsed);
-      }
+    config(cwd, { rules: presets[preset].rules });
+    const expected = lint(cwd, files)
+      .map((d) => JSON.stringify(d))
+      .sort();
+    assert.equal(
+      expected.filter((line) => line.includes('hono(no-duplicate-routes)')).length,
+      files,
+    );
+    const samples = [];
+    for (let pass = 0; pass < runs; pass++) {
+      const start = performance.now();
+      const findings = lint(cwd, files);
+      samples.push(performance.now() - start);
+      assert.deepEqual(findings.map((d) => JSON.stringify(d)).sort(), expected);
     }
-    const [baseline, port] = samples.map(median);
+
     console.log({
       files,
       routesPerFile,
       preset,
       diagnostics: expected.length,
-      samplesMs: samples.map((times) => times.map(Math.round)),
-      baselineMs: baseline.toFixed(1),
-      portMs: port.toFixed(1),
-      speedup: (baseline / port).toFixed(2),
+      samplesMs: samples.map(Math.round),
+      medianMs: median(samples).toFixed(1),
     });
   });
 }

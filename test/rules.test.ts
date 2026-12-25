@@ -1,16 +1,16 @@
-import * as parser from '@typescript-eslint/parser';
-import { RuleTester, type Rule } from 'eslint';
-import { expect, test } from 'vitest';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { describe, expect, it, test } from 'vitest';
 import plugin from '../src';
 import { suites } from './cases';
 
-const tester = new RuleTester({ languageOptions: { parser } });
+RuleTester.describe = describe;
+RuleTester.it = it;
+const tester = new RuleTester({ languageOptions: { parserOptions: { lang: 'ts' } } });
 
 test('every rule has a matching suite', () => {
   expect(Object.keys(suites).sort()).toEqual(Object.keys(plugin.rules).sort());
 });
 
 for (const [name, rule] of Object.entries(plugin.rules)) {
-  // SAFETY: RuleTester uses the TS parser for the adapter’s extended AST.
-  tester.run(name, rule as unknown as Rule.RuleModule, suites[name]);
+  tester.run(name, rule, suites[name]);
 }

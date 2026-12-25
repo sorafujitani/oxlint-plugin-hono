@@ -1,17 +1,13 @@
-import { createRule } from '../../utils';
+import type { CreateOnceRule } from '@oxlint/plugins';
 import { createHandlerResolver, type FunctionNode } from '../../handlers';
 
-type Options = [
-  {
-    max?: number;
-  },
-];
-type MessageIds = 'tooManyReturns';
+type Options = {
+  max?: number;
+};
 
 const DEFAULT_MAX = 5;
 
-export const maxReturn = createRule<Options, MessageIds>({
-  name: 'max-return',
+export const maxReturn: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -33,8 +29,9 @@ export const maxReturn = createRule<Options, MessageIds>({
       tooManyReturns:
         'Route handler has too many return statements ({{count}}). Maximum allowed is {{max}}.',
     },
+    defaultOptions: [{ max: DEFAULT_MAX }],
   },
-  defaultOptions: [{ max: DEFAULT_MAX }],
+
   createOnce(context) {
     let max: number;
     const { getHandlers } = createHandlerResolver(context);
@@ -60,8 +57,9 @@ export const maxReturn = createRule<Options, MessageIds>({
 
     return {
       before() {
+        const options = context.options[0] as Options | undefined;
         reset();
-        max = context.options[0]?.max ?? DEFAULT_MAX;
+        max = options?.max ?? DEFAULT_MAX;
       },
       after: reset,
       ArrowFunctionExpression: enterFunction,
@@ -80,7 +78,7 @@ export const maxReturn = createRule<Options, MessageIds>({
       'Program:exit'() {
         for (const handler of handlers) {
           const count = returnCounts.get(handler) ?? 0;
-          if (count <= max) continue;
+          if (count <= max || !handler.body) continue;
           context.report({
             node: handler,
             loc: { start: handler.loc.start, end: handler.body.loc.start },
@@ -91,4 +89,4 @@ export const maxReturn = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

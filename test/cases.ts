@@ -1,12 +1,10 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
-type RuleCases = Parameters<RuleTester['run']>[2];
-
-const files = import.meta.glob<RuleCases>('../src/rules/*/cases.ts', {
+const files = import.meta.glob<RuleTester.TestCases>('../src/rules/*/cases.ts', {
   eager: true,
   import: 'default',
 });
 
-export const suites = Object.fromEntries(
+export const suites: Record<string, RuleTester.TestCases> = Object.fromEntries(
   Object.entries(files).map(([path, cases]) => [path.split('/').at(-2)!, cases]),
 );

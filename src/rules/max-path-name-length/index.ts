@@ -1,13 +1,9 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { pathVisitor, splitRoutingPath } from '../../paths';
 
-type Options = [
-  {
-    max?: number;
-  },
-];
-type MessageIds = 'tooLong';
+type Options = {
+  max?: number;
+};
 
 const DEFAULT_MAX = 30;
 
@@ -15,8 +11,7 @@ function staticSegments(path: string): string[] {
   return splitRoutingPath(path).filter((segment) => !segment.startsWith(':'));
 }
 
-export const maxPathNameLength = createRule<Options, MessageIds>({
-  name: 'max-path-name-length',
+export const maxPathNameLength: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -35,12 +30,13 @@ export const maxPathNameLength = createRule<Options, MessageIds>({
       tooLong:
         "Route path segment '{{segment}}' in '{{path}}' is {{length}} characters long. The maximum allowed is {{max}}.",
     },
+    defaultOptions: [{ max: DEFAULT_MAX }],
   },
-  defaultOptions: [{ max: DEFAULT_MAX }],
+
   createOnce(context) {
     let max: number;
 
-    function check(node: TSESTree.Node, path: string) {
+    function check(node: ESTree.Node, path: string) {
       if (path.length <= max) return;
       for (const segment of staticSegments(path)) {
         const length = [...segment].length;
@@ -56,9 +52,10 @@ export const maxPathNameLength = createRule<Options, MessageIds>({
 
     return {
       before() {
-        max = context.options[0]?.max ?? DEFAULT_MAX;
+        const options = context.options[0] as Options | undefined;
+        max = options?.max ?? DEFAULT_MAX;
       },
       CallExpression: pathVisitor(context, check),
     };
   },
-});
+};

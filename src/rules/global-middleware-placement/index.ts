@@ -1,11 +1,7 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import type { Identifier } from '../../utils';
 
-type Options = [];
-type MessageIds = 'placeMiddlewareBeforeRoutes';
-
-export const globalMiddlewarePlacement = createRule<Options, MessageIds>({
-  name: 'global-middleware-placement',
+export const globalMiddlewarePlacement: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -17,9 +13,9 @@ export const globalMiddlewarePlacement = createRule<Options, MessageIds>({
         "Global middleware (e.g., `app.use(logger)` or `app.use('*', logger)`) should be placed before any route definitions.",
     },
   },
-  defaultOptions: [],
+
   createOnce(context) {
-    const honoInstances = new Map<string, { node: TSESTree.Node; routeDefined: boolean }>();
+    const honoInstances = new Map<string, { node: ESTree.Node; routeDefined: boolean }>();
     const routeDefiningMethods = new Set([
       'all',
       'get',
@@ -61,7 +57,7 @@ export const globalMiddlewarePlacement = createRule<Options, MessageIds>({
           return;
         }
 
-        const propertyName = (node.callee.property as TSESTree.Identifier).name;
+        const propertyName = (node.callee.property as Identifier).name;
 
         if (propertyName === 'use') {
           const firstArg = node.arguments[0];
@@ -82,4 +78,4 @@ export const globalMiddlewarePlacement = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

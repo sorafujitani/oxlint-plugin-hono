@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -56,7 +56,15 @@ export default {
         app.get('/path2', (c) => c.text('get'));
         app.post('/path1', (c) => c.text('post'));
       `,
-      errors: [{ messageId: 'routeGroup' }],
+      errors: [
+        {
+          line: 5,
+          column: 8,
+          endColumn: 16,
+          data: { path: '/path1', instance: 'app' },
+          messageId: 'routeGroup',
+        },
+      ],
     },
     {
       code: `
@@ -64,7 +72,15 @@ export default {
         app.post('/path1', (c) => c.text('post'));
         app.get('/path1', (c) => c.text('get'));
       `,
-      errors: [{ messageId: 'methodOrder' }],
+      errors: [
+        {
+          messageId: 'methodOrder',
+          data: { method: 'get', prevMethod: 'post', path: '/path1' },
+          line: 4,
+          column: 8,
+          endColumn: 15,
+        },
+      ],
     },
     {
       code: `
@@ -83,7 +99,15 @@ export default {
         users.get('/users', (c) => c.text('get users'));
         books.post('/books', (c) => c.text('create book'));
       `,
-      errors: [{ messageId: 'instanceGroup' }],
+      errors: [
+        {
+          messageId: 'instanceGroup',
+          data: { instance: 'books' },
+          line: 6,
+          column: 8,
+          endColumn: 18,
+        },
+      ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

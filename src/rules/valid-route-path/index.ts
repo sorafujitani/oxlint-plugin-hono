@@ -1,15 +1,11 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { pathVisitor, splitRoutingPath } from '../../paths';
 
-type Options = [
-  {
-    mustMatch?: string;
-    mustNotMatch?: string;
-    disallowedWords?: string[];
-  },
-];
-type MessageIds = 'disallowedWord' | 'mustNotMatch' | 'mustMatch';
+type Options = {
+  mustMatch?: string;
+  mustNotMatch?: string;
+  disallowedWords?: string[];
+};
 
 function toWords(text: string): string[] {
   return text
@@ -35,8 +31,7 @@ function containsSequence(haystack: string[], needle: string[]): boolean {
   return false;
 }
 
-export const validRoutePath = createRule<Options, MessageIds>({
-  name: 'valid-route-path',
+export const validRoutePath: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -62,14 +57,15 @@ export const validRoutePath = createRule<Options, MessageIds>({
       mustNotMatch: "Route path '{{path}}' must not match the pattern '{{pattern}}'.",
       mustMatch: "Route path '{{path}}' must match the pattern '{{pattern}}'.",
     },
+    defaultOptions: [{}],
   },
-  defaultOptions: [{}],
   createOnce(context) {
+    let options: Options;
     let mustMatch: RegExp | null;
     let mustNotMatch: RegExp | null;
     let disallowedWords: { word: string; words: string[] }[];
 
-    function check(node: TSESTree.Node, path: string) {
+    function check(node: ESTree.Node, path: string) {
       const segments = disallowedWords.length ? segmentWords(path) : [];
       for (const { word, words } of disallowedWords) {
         if (segments.some((segment) => containsSequence(segment, words))) {
@@ -82,7 +78,7 @@ export const validRoutePath = createRule<Options, MessageIds>({
         context.report({
           node,
           messageId: 'mustNotMatch',
-          data: { path, pattern: context.options[0].mustNotMatch },
+          data: { path, pattern: options.mustNotMatch },
         });
         return;
       }
@@ -91,14 +87,14 @@ export const validRoutePath = createRule<Options, MessageIds>({
         context.report({
           node,
           messageId: 'mustMatch',
-          data: { path, pattern: context.options[0].mustMatch },
+          data: { path, pattern: options.mustMatch },
         });
       }
     }
 
     return {
       before() {
-        const options = context.options[0] ?? {};
+        options = (context.options[0] ?? {}) as Options;
         mustMatch = options.mustMatch === undefined ? null : new RegExp(options.mustMatch, 'u');
         mustNotMatch =
           options.mustNotMatch === undefined ? null : new RegExp(options.mustNotMatch, 'u');
@@ -110,4 +106,4 @@ export const validRoutePath = createRule<Options, MessageIds>({
       CallExpression: pathVisitor(context, check),
     };
   },
-});
+};

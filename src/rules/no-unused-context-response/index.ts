@@ -1,13 +1,8 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
-
-type Options = [];
-type MessageIds = 'unusedContextResponse';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 
 const RESPONSE_METHODS = new Set(['json', 'text', 'html', 'redirect', 'body', 'notFound']);
 
-export const noUnusedContextResponse = createRule<Options, MessageIds>({
-  name: 'no-unused-context-response',
+export const noUnusedContextResponse: CreateOnceRule = {
   meta: {
     type: 'problem',
     docs: {
@@ -19,16 +14,11 @@ export const noUnusedContextResponse = createRule<Options, MessageIds>({
         'The result of {{methodName}} is not returned or used. This response will not be sent.',
     },
   },
-  defaultOptions: [],
+
   createOnce(context) {
     const contextParamsStack: string[][] = [];
 
-    function enterFunction(
-      node:
-        | TSESTree.FunctionDeclaration
-        | TSESTree.FunctionExpression
-        | TSESTree.ArrowFunctionExpression,
-    ) {
+    function enterFunction(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
       const params: string[] = [];
       if (node.params.length > 0) {
         const firstParam = node.params[0];
@@ -85,4 +75,4 @@ export const noUnusedContextResponse = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

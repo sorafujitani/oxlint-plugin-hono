@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const error = (name: string, expected: string, path: string) => ({
   messageId: 'mismatch',
@@ -96,7 +96,7 @@ export default {
     {
       code: `const app = new Hono().basePath('/api');`,
       output: `const api = new Hono().basePath('/api');`,
-      errors: [error('app', 'api', '/api')],
+      errors: [{ line: 1, column: 6, endColumn: 9, ...error('app', 'api', '/api') }],
     },
     {
       code: `const v1 = new Hono().basePath('/api/v1');`,
@@ -318,4 +318,4 @@ export default {
       errors: [error('myApi', 'api', '/api')],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

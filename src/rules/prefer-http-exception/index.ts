@@ -1,7 +1,4 @@
-import { createRule } from '../../utils';
-
-type Options = [];
-type MessageIds = 'preferHttpException';
+import type { CreateOnceRule } from '@oxlint/plugins';
 
 const HTTP_ERRORS: Record<string, number> = {
   'bad request': 400,
@@ -46,8 +43,7 @@ const HTTP_ERRORS: Record<string, number> = {
   'network authentication required': 511,
 };
 
-export const preferHttpException = createRule<Options, MessageIds>({
-  name: 'prefer-http-exception',
+export const preferHttpException: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -59,7 +55,7 @@ export const preferHttpException = createRule<Options, MessageIds>({
     },
     schema: [],
   },
-  defaultOptions: [],
+
   createOnce(context) {
     return {
       ThrowStatement(node) {
@@ -90,4 +86,4 @@ export const preferHttpException = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

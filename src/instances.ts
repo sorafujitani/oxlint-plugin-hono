@@ -1,4 +1,5 @@
-import type { TSESTree } from '@typescript-eslint/utils';
+import type { ESTree } from '@oxlint/plugins';
+import type { Identifier } from './utils';
 
 export const ROUTE_METHODS = new Set([
   'get',
@@ -22,12 +23,12 @@ const INSTANCE_METHODS = new Set([
 ]);
 
 type TypeWrapper =
-  | TSESTree.TSAsExpression
-  | TSESTree.TSSatisfiesExpression
-  | TSESTree.TSNonNullExpression
-  | TSESTree.TSTypeAssertion;
+  | ESTree.TSAsExpression
+  | ESTree.TSSatisfiesExpression
+  | ESTree.TSNonNullExpression
+  | ESTree.TSTypeAssertion;
 
-export function isTypeWrapper(node: TSESTree.Node): node is TypeWrapper {
+export function isTypeWrapper(node: ESTree.Node): node is TypeWrapper {
   return (
     node.type === 'TSAsExpression' ||
     node.type === 'TSSatisfiesExpression' ||
@@ -36,7 +37,7 @@ export function isTypeWrapper(node: TSESTree.Node): node is TypeWrapper {
   );
 }
 
-export function unwrapTypeAssertions(node: TSESTree.Node): TSESTree.Node {
+export function unwrapTypeAssertions(node: ESTree.Node): ESTree.Node {
   let current = node;
   while (isTypeWrapper(current)) {
     current = current.expression;
@@ -44,7 +45,7 @@ export function unwrapTypeAssertions(node: TSESTree.Node): TSESTree.Node {
   return current;
 }
 
-export function isNewHono(node: TSESTree.Node): boolean {
+export function isNewHono(node: ESTree.Node): boolean {
   return (
     node.type === 'NewExpression' &&
     node.callee.type === 'Identifier' &&
@@ -52,11 +53,11 @@ export function isNewHono(node: TSESTree.Node): boolean {
   );
 }
 
-type MethodCall = TSESTree.CallExpression & {
-  callee: TSESTree.MemberExpression & { property: TSESTree.Identifier };
+type MethodCall = ESTree.CallExpression & {
+  callee: ESTree.MemberExpression & { property: Identifier };
 };
 
-function isMethodCall(node: TSESTree.Node): node is MethodCall {
+function isMethodCall(node: ESTree.Node): node is MethodCall {
   return (
     node.type === 'CallExpression' &&
     node.callee.type === 'MemberExpression' &&
@@ -65,18 +66,18 @@ function isMethodCall(node: TSESTree.Node): node is MethodCall {
   );
 }
 
-export function isHonoMethodCall(node: TSESTree.Node): node is MethodCall {
+export function isHonoMethodCall(node: ESTree.Node): node is MethodCall {
   return (
     isMethodCall(node) &&
     (node.callee.property.name === 'basePath' || INSTANCE_METHODS.has(node.callee.property.name))
   );
 }
 
-export function isSameInstanceCall(node: TSESTree.Node): node is MethodCall {
+export function isSameInstanceCall(node: ESTree.Node): node is MethodCall {
   return isMethodCall(node) && INSTANCE_METHODS.has(node.callee.property.name);
 }
 
-export function getInstanceRoot(init: TSESTree.Expression): TSESTree.Node {
+export function getInstanceRoot(init: ESTree.Expression): ESTree.Node {
   let current = unwrapTypeAssertions(init);
   while (isSameInstanceCall(current)) {
     current = unwrapTypeAssertions(current.callee.object);

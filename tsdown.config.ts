@@ -7,7 +7,4 @@ export default defineConfig({
   platform: 'node',
   dts: true,
   clean: true,
-  deps: {
-    neverBundle: [/^eslint(\/|$)/, /^@typescript-eslint\//, /^typescript$/],
-  },
 });

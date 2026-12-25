@@ -1,11 +1,6 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 
-type Options = [];
-type MessageIds = 'noProcessEnv';
-
-export const noProcessEnv = createRule<Options, MessageIds>({
-  name: 'no-process-env',
+export const noProcessEnv: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -17,11 +12,11 @@ export const noProcessEnv = createRule<Options, MessageIds>({
         'Use `c.env` instead of `process.env` inside Hono handlers to maintain platform-agnostic code.',
     },
   },
-  defaultOptions: [],
+
   createOnce(context) {
     let inHonoHandler = false;
 
-    function isHonoHandler(node: TSESTree.Node): boolean {
+    function isHonoHandler(node: ESTree.Node): boolean {
       if (
         node.type !== 'ArrowFunctionExpression' &&
         node.type !== 'FunctionExpression' &&
@@ -36,17 +31,17 @@ export const noProcessEnv = createRule<Options, MessageIds>({
       before() {
         inHonoHandler = false;
       },
-      ':function': (node: TSESTree.Node) => {
+      ':function': (node: ESTree.Node) => {
         if (isHonoHandler(node)) {
           inHonoHandler = true;
         }
       },
-      ':function:exit': (node: TSESTree.Node) => {
+      ':function:exit': (node: ESTree.Node) => {
         if (isHonoHandler(node)) {
           inHonoHandler = false;
         }
       },
-      MemberExpression(node: TSESTree.MemberExpression) {
+      MemberExpression(node: ESTree.MemberExpression) {
         if (
           inHonoHandler &&
           node.object.type === 'Identifier' &&
@@ -62,4 +57,4 @@ export const noProcessEnv = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const returns = (n: number) =>
   Array.from(
@@ -98,7 +98,15 @@ export default {
         });
       `,
       options: [{ max: 1 }],
-      errors: [{ messageId: 'tooManyReturns', line: 2 }],
+      errors: [
+        {
+          line: 2,
+          column: 62,
+          endColumn: 69,
+          data: { count: 2, max: 1 },
+          messageId: 'tooManyReturns',
+        },
+      ],
     },
     {
       code: `
@@ -234,4 +242,4 @@ export default {
       errors: [{ messageId: 'tooManyReturns', line: 3 }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

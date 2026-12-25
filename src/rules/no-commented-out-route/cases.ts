@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const error = { messageId: 'commentedOutRoute' };
 
@@ -28,7 +28,10 @@ export default {
     `// get('/users')`,
   ],
   invalid: [
-    { code: `// app.get('/users', c => c.text('ok'))`, errors: [error] },
+    {
+      code: `// app.get('/users', c => c.text('ok'))`,
+      errors: [{ line: 1, column: 0, endColumn: 39, ...error }],
+    },
     { code: `// app.post("/users", handler)`, errors: [error] },
     { code: '// app.put(`/users/${id}`, handler)', errors: [error] },
     { code: `// app.delete('/users/:id', handler)`, errors: [error] },
@@ -83,4 +86,4 @@ export default {
       ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

@@ -1,14 +1,11 @@
-import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
-import { findVariable } from './utils';
+import type { ESTree, Context } from '@oxlint/plugins';
+import { findVariable, type Identifier } from './utils';
 
 const ROUTE_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'all', 'on']);
 
-export type FunctionNode =
-  | TSESTree.ArrowFunctionExpression
-  | TSESTree.FunctionExpression
-  | TSESTree.FunctionDeclaration;
+export type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
-function isFunctionNode(node: TSESTree.Node | null | undefined): node is FunctionNode {
+function isFunctionNode(node: ESTree.Node | null | undefined): node is FunctionNode {
   return (
     node?.type === 'ArrowFunctionExpression' ||
     node?.type === 'FunctionExpression' ||
@@ -16,11 +13,11 @@ function isFunctionNode(node: TSESTree.Node | null | undefined): node is Functio
   );
 }
 
-const resolved = new WeakMap<TSESTree.CallExpression, FunctionNode[]>();
+const resolved = new WeakMap<ESTree.CallExpression, FunctionNode[]>();
 const empty: FunctionNode[] = [];
 
-export function createHandlerResolver(context: { sourceCode: Readonly<TSESLint.SourceCode> }) {
-  function resolveIdentifier(node: TSESTree.Identifier): FunctionNode | null {
+export function createHandlerResolver(context: Context) {
+  function resolveIdentifier(node: Identifier): FunctionNode | null {
     const variable = findVariable(context.sourceCode.getScope(node), node.name);
     if (!variable || variable.defs.length !== 1) return null;
     const def = variable.defs[0];
@@ -29,6 +26,8 @@ export function createHandlerResolver(context: { sourceCode: Readonly<TSESLint.S
     }
     if (
       def.type === 'Variable' &&
+      def.node.type === 'VariableDeclarator' &&
+      def.parent?.type === 'VariableDeclaration' &&
       def.parent.kind === 'const' &&
       def.node.id.type === 'Identifier' &&
       isFunctionNode(def.node.init)
@@ -38,13 +37,13 @@ export function createHandlerResolver(context: { sourceCode: Readonly<TSESLint.S
     return null;
   }
 
-  function toFunction(arg: TSESTree.Node): FunctionNode | null {
+  function toFunction(arg: ESTree.Node): FunctionNode | null {
     if (isFunctionNode(arg)) return arg;
     if (arg.type === 'Identifier') return resolveIdentifier(arg);
     return null;
   }
 
-  function toHandlers(arg: TSESTree.Node): FunctionNode[] {
+  function toHandlers(arg: ESTree.Node): FunctionNode[] {
     const fn = toFunction(arg);
     if (fn) return [fn];
     if (arg.type === 'CallExpression') {
@@ -53,7 +52,7 @@ export function createHandlerResolver(context: { sourceCode: Readonly<TSESLint.S
     return [];
   }
 
-  function getHandlerArgs(node: TSESTree.CallExpression): TSESTree.CallExpressionArgument[] | null {
+  function getHandlerArgs(node: ESTree.CallExpression): ESTree.Argument[] | null {
     const callee = node.callee;
     if (
       callee.type !== 'MemberExpression' ||
@@ -64,7 +63,7 @@ export function createHandlerResolver(context: { sourceCode: Readonly<TSESLint.S
       return null;
     }
     const args = node.arguments;
-    const isHandler = (arg: TSESTree.CallExpressionArgument) => toFunction(arg) !== null;
+    const isHandler = (arg: ESTree.Argument) => toFunction(arg) !== null;
 
     if (callee.property.name === 'on') {
       if (args.length < 3 || isHandler(args[0]) || isHandler(args[1])) {
@@ -83,7 +82,7 @@ export function createHandlerResolver(context: { sourceCode: Readonly<TSESLint.S
   }
 
   return {
-    getHandlers(node: TSESTree.CallExpression): FunctionNode[] {
+    getHandlers(node: ESTree.CallExpression): FunctionNode[] {
       const cached = resolved.get(node);
       if (cached) return cached;
       const args = getHandlerArgs(node);

@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -55,6 +55,9 @@ export default {
       `,
       errors: [
         {
+          line: 4,
+          column: 33,
+          endColumn: 37,
           message:
             "Parameter 'id' is not defined in the route path '/posts/:postId'. Expected one of: postId",
         },
@@ -104,4 +107,4 @@ export default {
       ],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

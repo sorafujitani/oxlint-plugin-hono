@@ -1,11 +1,6 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-import { createRule } from '../../utils';
+import type { CreateOnceRule, ESTree, VisitorWithHooks } from '@oxlint/plugins';
 
-type Options = [];
-type MessageIds = 'multipleNext';
-
-export const noMultipleNext = createRule<Options, MessageIds>({
-  name: 'no-multiple-next',
+export const noMultipleNext: CreateOnceRule = {
   meta: {
     type: 'problem',
     docs: {
@@ -16,8 +11,8 @@ export const noMultipleNext = createRule<Options, MessageIds>({
       multipleNext: 'next() should not be called multiple times.',
     },
   },
-  defaultOptions: [],
   createOnce(context) {
+    type Segment = { id: string; prevSegments: { id: string }[] };
     type Frame = {
       nextParamName: string | null;
       currentSegments: Set<string>;
@@ -31,10 +26,14 @@ export const noMultipleNext = createRule<Options, MessageIds>({
       funcStack.length = 0;
     }
 
-    return {
+    // Oxlint supports code-path callbacks but omits their signatures from VisitorWithHooks.
+    const visitor: VisitorWithHooks = {
       before: reset,
       after: reset,
-      onCodePathStart(codePath, node) {
+      CallExpression: checkCall,
+    };
+    return Object.assign(visitor, {
+      onCodePathStart(_codePath: unknown, node: ESTree.Node) {
         let nextParamName: string | null = null;
 
         if (
@@ -63,7 +62,7 @@ export const noMultipleNext = createRule<Options, MessageIds>({
         funcInfo = funcStack.length > 0 ? funcStack[funcStack.length - 1] : null;
       },
 
-      onCodePathSegmentStart(segment) {
+      onCodePathSegmentStart(segment: Segment) {
         if (!funcInfo) return;
         funcInfo.currentSegments.add(segment.id);
 
@@ -76,50 +75,50 @@ export const noMultipleNext = createRule<Options, MessageIds>({
         funcInfo.called.delete(segment.id);
       },
 
-      onCodePathSegmentEnd(segment) {
+      onCodePathSegmentEnd(segment: Segment) {
         if (!funcInfo) return;
         funcInfo.currentSegments.delete(segment.id);
       },
+    });
 
-      CallExpression(node) {
-        if (!funcInfo || !funcInfo.nextParamName) return;
+    function checkCall(node: ESTree.CallExpression) {
+      if (!funcInfo || !funcInfo.nextParamName) return;
 
-        const callee = node.callee;
-        if (callee.type === 'Identifier' && callee.name === funcInfo.nextParamName) {
-          let current: TSESTree.Node | undefined = node.parent;
-          while (current) {
-            if (
-              current.type === 'WhileStatement' ||
-              current.type === 'DoWhileStatement' ||
-              current.type === 'ForStatement' ||
-              current.type === 'ForInStatement' ||
-              current.type === 'ForOfStatement'
-            ) {
-              context.report({
-                node,
-                messageId: 'multipleNext',
-              });
-              return;
-            }
-            if (
-              current.type === 'FunctionExpression' ||
-              current.type === 'ArrowFunctionExpression' ||
-              current.type === 'FunctionDeclaration'
-            ) {
-              break;
-            }
-            current = current.parent;
+      const callee = node.callee;
+      if (callee.type === 'Identifier' && callee.name === funcInfo.nextParamName) {
+        let current: ESTree.Node | null = node.parent;
+        while (current) {
+          if (
+            current.type === 'WhileStatement' ||
+            current.type === 'DoWhileStatement' ||
+            current.type === 'ForStatement' ||
+            current.type === 'ForInStatement' ||
+            current.type === 'ForOfStatement'
+          ) {
+            context.report({
+              node,
+              messageId: 'multipleNext',
+            });
+            return;
           }
+          if (
+            current.type === 'FunctionExpression' ||
+            current.type === 'ArrowFunctionExpression' ||
+            current.type === 'FunctionDeclaration'
+          ) {
+            break;
+          }
+          current = current.parent;
+        }
 
-          for (const segmentId of funcInfo.currentSegments) {
-            if (funcInfo.called.has(segmentId)) {
-              context.report({ node, messageId: 'multipleNext' });
-            } else {
-              funcInfo.called.add(segmentId);
-            }
+        for (const segmentId of funcInfo.currentSegments) {
+          if (funcInfo.called.has(segmentId)) {
+            context.report({ node, messageId: 'multipleNext' });
+          } else {
+            funcInfo.called.add(segmentId);
           }
         }
-      },
-    };
+      }
+    }
   },
-});
+};

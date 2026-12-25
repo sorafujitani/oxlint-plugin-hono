@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 const missingPrefix = (name: string, prefixes: string) => ({
   messageId: 'missingPrefix',
@@ -66,7 +66,7 @@ export default {
     {
       code: `const users = new Hono();`,
       options: suffixApp,
-      errors: [missingSuffix('users', `'App'`)],
+      errors: [{ line: 1, column: 6, endColumn: 11, ...missingSuffix('users', `'App'`) }],
     },
     {
       code: `const usersapp = new Hono();`,
@@ -135,4 +135,4 @@ export default {
       errors: [noConvention],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

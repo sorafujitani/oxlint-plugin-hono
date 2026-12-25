@@ -1,4 +1,5 @@
-import type { TSESTree } from '@typescript-eslint/utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import { findVariable, type Identifier } from '../../utils';
 import {
   isHonoMethodCall,
   isNewHono,
@@ -6,19 +7,14 @@ import {
   isTypeWrapper,
   unwrapTypeAssertions,
 } from '../../instances';
-import { createRule, findVariable } from '../../utils';
 
-type Options = [
-  {
-    max?: number;
-  },
-];
-type MessageIds = 'tooLongChain';
+type Options = {
+  max?: number;
+};
 
 const DEFAULT_MAX = 8;
 
-export const maxChain = createRule<Options, MessageIds>({
-  name: 'max-chain',
+export const maxChain: CreateOnceRule = {
   meta: {
     type: 'suggestion',
     docs: {
@@ -40,12 +36,13 @@ export const maxChain = createRule<Options, MessageIds>({
       tooLongChain:
         'Hono method chain is too long ({{count}} calls). Maximum allowed is {{max}}; split routes with basePath() or route().',
     },
+    defaultOptions: [{ max: DEFAULT_MAX }],
   },
-  defaultOptions: [{ max: DEFAULT_MAX }],
+
   createOnce(context) {
     let max: number;
 
-    function isHonoExpr(expr: TSESTree.Node, depth = 0): boolean {
+    function isHonoExpr(expr: ESTree.Node, depth = 0): boolean {
       if (depth > 20) return false;
       const node = unwrapTypeAssertions(expr);
       if (isNewHono(node)) return true;
@@ -53,12 +50,14 @@ export const maxChain = createRule<Options, MessageIds>({
       return isHonoMethodCall(node) && isHonoExpr(node.callee.object, depth + 1);
     }
 
-    function isHonoVariable(node: TSESTree.Identifier, depth = 0): boolean {
+    function isHonoVariable(node: Identifier, depth = 0): boolean {
       const variable = findVariable(context.sourceCode.getScope(node), node.name);
       if (!variable || variable.defs.length !== 1) return false;
       const def = variable.defs[0];
       return (
         def.type === 'Variable' &&
+        def.node.type === 'VariableDeclarator' &&
+        def.parent?.type === 'VariableDeclaration' &&
         def.parent.kind === 'const' &&
         def.node.id.type === 'Identifier' &&
         def.node.init != null &&
@@ -68,10 +67,11 @@ export const maxChain = createRule<Options, MessageIds>({
 
     return {
       before() {
-        max = context.options[0]?.max ?? DEFAULT_MAX;
+        const options = context.options[0] as Options | undefined;
+        max = options?.max ?? DEFAULT_MAX;
       },
       CallExpression(node) {
-        let top: TSESTree.Node = node;
+        let top: ESTree.Node = node;
         while (isTypeWrapper(top.parent)) {
           top = top.parent;
         }
@@ -84,8 +84,8 @@ export const maxChain = createRule<Options, MessageIds>({
           return;
         }
 
-        const calls: TSESTree.Identifier[] = [];
-        let current: TSESTree.Node = node;
+        const calls: Identifier[] = [];
+        let current: ESTree.Node = node;
         while (isSameInstanceCall(current)) {
           calls.push(current.callee.property);
           current = unwrapTypeAssertions(current.callee.object);
@@ -102,4 +102,4 @@ export const maxChain = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};

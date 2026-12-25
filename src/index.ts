@@ -1,5 +1,4 @@
-import type { ESLint, Linter } from 'eslint';
-import { recommended, all } from './oxlint';
+import type { Plugin } from '@oxlint/plugins';
 import { version } from '../package.json';
 import { routeGrouping } from './rules/route-grouping';
 import { preferHttpException } from './rules/prefer-http-exception';
@@ -39,40 +38,10 @@ const rules = {
   'max-lines-in-handler': maxLinesInHandler,
 };
 
+const meta = { name: 'oxlint-plugin-hono', version };
 const plugin = {
-  meta: {
-    name: 'oxlint-plugin-hono',
-    version,
-  },
+  meta,
   rules,
-  configs: {} as {
-    recommended: Linter.Config;
-    all: Linter.Config;
-  },
-};
-
-// SAFETY: create accepts ESTree and TS nodes.
-const eslintPlugin = plugin as unknown as ESLint.Plugin;
-
-Object.assign(plugin.configs, {
-  recommended: {
-    name: 'hono/recommended',
-    plugins: {
-      get hono() {
-        return eslintPlugin;
-      },
-    },
-    rules: recommended.rules,
-  },
-  all: {
-    name: 'hono/all',
-    plugins: {
-      get hono() {
-        return eslintPlugin;
-      },
-    },
-    rules: all.rules,
-  },
-});
+} satisfies Plugin;
 
 export default plugin;

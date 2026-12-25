@@ -1,4 +1,4 @@
-import type { RuleTester } from 'eslint';
+import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
@@ -42,7 +42,7 @@ export default {
             return c.json({ apiKey });
           };
         `,
-      errors: [{ messageId: 'noProcessEnv' }],
+      errors: [{ line: 3, column: 27, endColumn: 38, messageId: 'noProcessEnv' }],
     },
     {
       code: `
@@ -55,7 +55,7 @@ export default {
     },
     {
       code: `
-          function handler(c, next) {
+          async function handler(c, next) {
             const secret = process.env.SECRET;
             if (!secret) throw new Error('secret not set');
             await next();
@@ -64,4 +64,4 @@ export default {
       errors: [{ messageId: 'noProcessEnv' }],
     },
   ],
-} satisfies Parameters<RuleTester['run']>[2];
+} satisfies RuleTester.TestCases;

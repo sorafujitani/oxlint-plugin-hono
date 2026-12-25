@@ -1,9 +1,5 @@
-import type { TSESTree } from '@typescript-eslint/utils';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { splitRoutingPath } from '../../paths';
-import { createRule } from '../../utils';
-
-type Options = [];
-type MessageIds = 'duplicateParam';
 
 const PATH_ARG_INDEX: Record<string, number> = {
   get: 0,
@@ -34,7 +30,7 @@ function extractPathParams(path: string): string[] {
   return params;
 }
 
-function getRoutePath(node: TSESTree.Node): string | null {
+function getRoutePath(node: ESTree.Node): string | null {
   if (node.type === 'Literal' && typeof node.value === 'string') {
     return node.value.startsWith('/') ? node.value : null;
   }
@@ -47,8 +43,7 @@ function getRoutePath(node: TSESTree.Node): string | null {
   return null;
 }
 
-export const noDuplicatePathParams = createRule<Options, MessageIds>({
-  name: 'no-duplicate-path-params',
+export const noDuplicatePathParams: CreateOnceRule = {
   meta: {
     type: 'problem',
     docs: {
@@ -60,9 +55,9 @@ export const noDuplicatePathParams = createRule<Options, MessageIds>({
         "Route path '{{routePath}}' declares ':{{paramName}}' more than once. Give each path parameter a unique name.",
     },
   },
-  defaultOptions: [],
+
   createOnce(context) {
-    function checkPathNode(node: TSESTree.Node) {
+    function checkPathNode(node: ESTree.Node) {
       const routePath = getRoutePath(node);
       if (routePath === null || routePath.indexOf(':') === routePath.lastIndexOf(':')) return;
 
@@ -107,4 +102,4 @@ export const noDuplicatePathParams = createRule<Options, MessageIds>({
       },
     };
   },
-});
+};
