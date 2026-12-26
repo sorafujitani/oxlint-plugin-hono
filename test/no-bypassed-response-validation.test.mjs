@@ -153,3 +153,23 @@ test('optional chains and assertions preserve the response method and its receiv
   expect(new Set(cases.map(({ code }) => code)).size).toBe(16);
   checkCases(rule, cases);
 });
+
+test('aliases capture the handler at the time of the read', () => {
+  const prefix =
+    helper +
+    `
+    const wrap = defineHandler({ response: schema });
+    function read(c) { return c.json(user); }
+    const plain = () => user;
+  `;
+  const registrations = [
+    ['const alias = read; read = plain; wrap(alias);', 1],
+    ['read = plain; const alias = read; wrap(alias);', 0],
+    ['function mount() { const alias = read; return wrap(alias); } read = plain; mount();', 0],
+    ['const alias = await read; wrap(alias);', 1],
+    ['wrap(await read);', 1],
+  ];
+  const cases = registrations.map(([code, count]) => ({ code: prefix + code, count }));
+  expect(cases).toHaveLength(5);
+  checkCases(rule, cases);
+});
