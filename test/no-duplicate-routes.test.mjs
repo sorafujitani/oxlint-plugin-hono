@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { Hono } from 'hono';
 import { expect, test } from 'vitest';
-import { checkCases } from './generated-cases.mjs';
+import { checkCases, leanOutput } from './generated-cases.mjs';
 
 const methods = ['get', 'post', 'all'];
 const covers = (earlier, later) => earlier === 'all' || earlier === later;
@@ -21,19 +20,11 @@ async function accepted(path) {
   }
 }
 
-// Optional cross-check: HONO_LEAN=lean pnpm exec vitest run test/no-duplicate-routes.test.mjs
-function leanCounts() {
-  const output = execFileSync(
-    process.env.HONO_LEAN,
-    ['-DwarningAsError=true', 'test/lean/no-duplicate-routes.lean'],
-    { encoding: 'utf8' },
-  );
-  return JSON.parse(output.match(/^counts: (.+)$/m)[1]);
-}
-
 test('only accepted routes can cover every alternative of a later route', async () => {
   const cases = [];
-  const counts = process.env.HONO_LEAN && leanCounts();
+  const counts =
+    process.env.HONO_LEAN &&
+    JSON.parse(leanOutput('no-duplicate-routes').match(/^counts: (.+)$/m)[1]);
   for (const base of ['/users', '/files/*', '/files/x*', '/files/*/meta', '/files/x*y']) {
     // Witnesses distinguish the two normalized route keys, not arbitrary wildcard matches.
     const routes = [];
