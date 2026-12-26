@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { Context } from 'hono';
 import { expect, test } from 'vitest';
-import { checkCases } from './generated-cases.mjs';
+import { checkCases, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-invalid-json-response';
 
@@ -116,11 +115,8 @@ test('unknown values, other arguments and unrelated calls do not produce reports
   checkCases(rule, cases);
 });
 
-// Set HONO_LEAN to the Lean executable to check the proof and replay its vectors.
 test.runIf(process.env.HONO_LEAN)('Oxlint matches the Lean model', () => {
-  const output = execFileSync(process.env.HONO_LEAN, [`test/lean/${rule}.lean`], {
-    encoding: 'utf8',
-  });
+  const output = leanOutput(rule);
   const cases = [...output.matchAll(/^case ([01]) (.+)$/gm)].map(([, count, code]) => ({
     code,
     count: Number(count),
