@@ -22,4 +22,5 @@ export const allRules = {
   'hono-instance-name': 'warn',
   'max-chain': 'warn',
   'max-lines-in-handler': 'warn',
+  'no-unsafe-handler-html': 'warn',
 } as const;

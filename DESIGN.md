@@ -49,14 +49,15 @@ The plugin uses types from `@oxlint/plugins` for the AST and variable scopes. Th
 
 The modules in `src/analysis/` share these tasks:
 
-| Module         | Task                                                                                                 |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| `ast.ts`       | Identify method calls, read static strings and remove type assertions from expressions for analysis. |
-| `scope.ts`     | Find variable declarations, initial values and assignments.                                          |
-| `instances.ts` | Identify Hono instances and follow method chains and aliases to find static base paths.              |
-| `routes.ts`    | Identify route methods and find the arguments that contain paths.                                    |
-| `handlers.ts`  | Find handler functions in arguments and local declarations.                                          |
-| `paths.ts`     | Split paths into segments and expand optional parameters.                                            |
+| Module              | Task                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `ast.ts`            | Identify method calls, read static strings and remove type assertions from expressions for analysis. |
+| `scope.ts`          | Find variable declarations, initial values and assignments.                                          |
+| `instances.ts`      | Identify Hono instances and follow method chains and aliases to find static base paths.              |
+| `routes.ts`         | Identify route methods and find the arguments that contain paths.                                    |
+| `handlers.ts`       | Find handler functions in arguments and local declarations.                                          |
+| `define-handler.ts` | Find final handlers and their return values for `defineHandler` imported from `hono/handler`.        |
+| `paths.ts`          | Split paths into segments and expand optional parameters.                                            |
 
 Do not require an explicit Hono import. A function can receive an app as an argument. A file can also contain a route in a comment.
 
