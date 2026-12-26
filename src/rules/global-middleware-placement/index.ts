@@ -1,5 +1,8 @@
-import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import type { Identifier } from '../../utils';
+import type { CreateOnceRule, Variable } from '@oxlint/plugins';
+import { isMethodCall } from '../../analysis/ast';
+import { isNewHono } from '../../analysis/instances';
+import { HANDLER_METHODS } from '../../analysis/routes';
+import { findVariable } from '../../analysis/scope';
 
 export const globalMiddlewarePlacement: CreateOnceRule = {
   meta: {
@@ -15,17 +18,7 @@ export const globalMiddlewarePlacement: CreateOnceRule = {
   },
 
   createOnce(context) {
-    const honoInstances = new Map<string, { node: ESTree.Node; routeDefined: boolean }>();
-    const routeDefiningMethods = new Set([
-      'all',
-      'get',
-      'post',
-      'put',
-      'patch',
-      'delete',
-      'options',
-      'on',
-    ]);
+    const honoInstances = new Map<Variable, boolean>();
 
     function reset() {
       honoInstances.clear();
@@ -35,45 +28,35 @@ export const globalMiddlewarePlacement: CreateOnceRule = {
       before: reset,
       after: reset,
       VariableDeclarator(node) {
-        if (
-          node.init &&
-          node.init.type === 'NewExpression' &&
-          node.init.callee.type === 'Identifier' &&
-          node.init.callee.name === 'Hono' &&
-          node.id.type === 'Identifier'
-        ) {
-          honoInstances.set(node.id.name, { node, routeDefined: false });
+        if (node.init && isNewHono(node.init) && node.id.type === 'Identifier') {
+          const [variable] = context.sourceCode.getDeclaredVariables(node);
+          if (variable) honoInstances.set(variable, false);
         }
       },
       CallExpression(node) {
-        if (node.callee.type !== 'MemberExpression' || node.callee.object.type !== 'Identifier') {
+        if (!isMethodCall(node) || node.callee.object.type !== 'Identifier') {
           return;
         }
 
-        const instanceName = node.callee.object.name;
-        const instanceState = honoInstances.get(instanceName);
+        const object = node.callee.object;
+        const variable = findVariable(context.sourceCode.getScope(object), object.name);
+        if (!variable) return;
+        const routeDefined = honoInstances.get(variable);
+        if (routeDefined === undefined) return;
 
-        if (!instanceState) {
-          return;
-        }
-
-        const propertyName = (node.callee.property as Identifier).name;
+        const propertyName = node.callee.property.name;
 
         if (propertyName === 'use') {
           const firstArg = node.arguments[0];
-          const isGlobal =
-            !firstArg ||
-            firstArg.type !== 'Literal' ||
-            (firstArg.type === 'Literal' && firstArg.value === '*');
-
-          if (isGlobal && instanceState.routeDefined) {
+          const isGlobal = firstArg?.type !== 'Literal' || firstArg.value === '*';
+          if (isGlobal && routeDefined) {
             context.report({
               node,
               messageId: 'placeMiddlewareBeforeRoutes',
             });
           }
-        } else if (routeDefiningMethods.has(propertyName)) {
-          instanceState.routeDefined = true;
+        } else if (HANDLER_METHODS.has(propertyName)) {
+          honoInstances.set(variable, true);
         }
       },
     };

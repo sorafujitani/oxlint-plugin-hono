@@ -1,11 +1,6 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
-import { createHandlerResolver, type FunctionNode } from '../../handlers';
-
-type Options = {
-  max?: number;
-};
-
-const DEFAULT_MAX = 5;
+import { createHandlerResolver, type FunctionNode } from '../../analysis/handlers';
+import { limitSchema, type LimitOptions } from '../../options';
 
 export const maxReturn: CreateOnceRule = {
   meta: {
@@ -13,23 +8,12 @@ export const maxReturn: CreateOnceRule = {
     docs: {
       description: 'Enforce a maximum number of return statements in a single route handler',
     },
-    schema: [
-      {
-        type: 'object',
-        properties: {
-          max: {
-            type: 'integer',
-            minimum: 1,
-          },
-        },
-        additionalProperties: false,
-      },
-    ],
+    schema: limitSchema,
     messages: {
       tooManyReturns:
         'Route handler has too many return statements ({{count}}). Maximum allowed is {{max}}.',
     },
-    defaultOptions: [{ max: DEFAULT_MAX }],
+    defaultOptions: [{ max: 5 }],
   },
 
   createOnce(context) {
@@ -57,9 +41,8 @@ export const maxReturn: CreateOnceRule = {
 
     return {
       before() {
-        const options = context.options[0] as Options | undefined;
         reset();
-        max = options?.max ?? DEFAULT_MAX;
+        max = (context.options[0] as LimitOptions).max;
       },
       after: reset,
       ArrowFunctionExpression: enterFunction,

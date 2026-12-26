@@ -2,6 +2,11 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "const app = new Hono(); app.on('GET', '/a', h); app.on('POST', '/b', h);",
+    {
+      code: "const app = new Hono(); app.post('/', h); app.get('/', h);",
+      options: [{ order: ['post', 'get'] }],
+    },
     `
       const app = new Hono();
       app.get('/path1', (c) => c.text('get'));
@@ -49,6 +54,10 @@ export default {
     },
   ],
   invalid: [
+    {
+      code: "const app = new Hono(); app.on('GET', '/a', h); app.get('/b', h); app.on('POST', '/a', h);",
+      errors: [{ messageId: 'routeGroup', data: { instance: 'app', path: '/a' } }],
+    },
     {
       code: `
         const app = new Hono();

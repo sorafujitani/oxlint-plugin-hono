@@ -1,10 +1,6 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
-import { getInstanceRoot, isNewHono } from '../../instances';
-
-type Options = {
-  prefixes?: string[];
-  suffixes?: string[];
-};
+import { getInstanceRoot, isNewHono } from '../../analysis/instances';
+import { nameSchema, type NameOptions } from '../../options';
 
 function hasPrefix(name: string, prefix: string): boolean {
   if (!name.startsWith(prefix)) return false;
@@ -24,24 +20,7 @@ export const honoInstanceName: CreateOnceRule = {
       description:
         'Enforce a naming convention (prefix and/or suffix) for variables holding a Hono instance',
     },
-    schema: [
-      {
-        type: 'object',
-        properties: {
-          prefixes: {
-            type: 'array',
-            items: { type: 'string', minLength: 1 },
-            uniqueItems: true,
-          },
-          suffixes: {
-            type: 'array',
-            items: { type: 'string', minLength: 1 },
-            uniqueItems: true,
-          },
-        },
-        additionalProperties: false,
-      },
-    ],
+    schema: nameSchema,
     messages: {
       missingPrefix: "Hono instance '{{name}}' should start with one of: {{prefixes}}.",
       missingSuffix: "Hono instance '{{name}}' should end with one of: {{suffixes}}.",
@@ -59,9 +38,7 @@ export const honoInstanceName: CreateOnceRule = {
 
     return {
       before() {
-        const options = context.options[0] as Options | undefined;
-        prefixes = options?.prefixes ?? [];
-        suffixes = options?.suffixes ?? [];
+        ({ prefixes, suffixes } = context.options[0] as NameOptions);
         hasConvention = prefixes.length > 0 || suffixes.length > 0;
         reportedNoConvention = false;
       },

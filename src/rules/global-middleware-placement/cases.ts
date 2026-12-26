@@ -2,6 +2,7 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "const app = new Hono(); app.get('/', h); function setup(app) { app.use(logger); }",
     {
       code: `
           import { Hono } from 'hono';

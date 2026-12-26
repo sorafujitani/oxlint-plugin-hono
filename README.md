@@ -1,31 +1,92 @@
 # oxlint-plugin-hono
 
-An Oxlint-only plugin for Hono. Catch duplicate routes, mismatched path parameters, missing responses and middleware mistakes with 17 rules and two presets.
+This plugin checks Hono applications with Oxlint. It finds duplicate routes, incorrect path parameters, unused responses and repeated calls to `next()`.
 
-## Try it locally
+## Install the plugin from source
 
-Use Node.js 22.13+ and pnpm 12.30.1. From this checkout, run `pnpm install --frozen-lockfile` and `pnpm pack`. In the consuming project, install the resulting tarball with Oxlint:
+The plugin uses ES modules. Use pnpm 12.30.1 to build the package. For a new setup, use Node.js 24.11 or later in the 24.x series.
 
-```sh
-pnpm add -D oxlint@1.99.0 ./oxlint-plugin-hono-0.1.0.tgz
-```
+| Task              | Node.js version                                                               |
+| ----------------- | ----------------------------------------------------------------------------- |
+| Build the package | 22.18 or later in the 22.x series, 24.11 or later in the 24.x series, or 26.x |
+| Run the plugin    | 22.13.0 or later                                                              |
 
-### Oxlint
+1. In the plugin repository, install the dependencies:
 
-In `oxlint.config.ts`:
+   ```sh
+   pnpm install --frozen-lockfile
+   ```
+
+2. Build the package archive:
+
+   ```sh
+   pnpm pack
+   ```
+
+3. Copy `oxlint-plugin-hono-0.1.0.tgz` to the root of your Hono project.
+4. In your Hono project, install Oxlint and the plugin:
+
+   ```sh
+   pnpm add -D oxlint@1.99.0 ./oxlint-plugin-hono-0.1.0.tgz
+   ```
+
+Oxlint's JavaScript plugin API is experimental. This project tests the plugin with Oxlint 1.99.0.
+
+## Configure Oxlint
+
+### Start with the recommended rules
+
+A preset is a set of rules with a severity level for each rule.
+The `recommended` preset enables a subset of the rules. The `all` preset enables every rule.
+
+Select the configuration file for your version of Node.js:
+
+| Node.js       | File                | Command                                       |
+| ------------- | ------------------- | --------------------------------------------- |
+| 22.18+ or 24+ | `oxlint.config.ts`  | `pnpm exec oxlint`                            |
+| 22.13–22.17   | `oxlint.config.mjs` | `pnpm exec oxlint --config oxlint.config.mjs` |
+
+Save this code in the file:
 
 ```ts
 import { defineConfig } from 'oxlint';
-import { recommended } from 'oxlint-plugin-hono/oxlint';
+import { recommended } from 'oxlint-plugin-hono';
 
 export default defineConfig(recommended);
 ```
 
-To enable everything, use `all` instead of `recommended`. To customize a preset, spread its rules:
+The examples below use `oxlint.config.ts`. For `oxlint.config.mjs`, add `--config oxlint.config.mjs` to each Oxlint command.
+
+### Check the installation
+
+1. Save this example as `check-hono.ts` in your Hono project:
+
+   ```ts
+   import { Hono } from 'hono';
+
+   const app = new Hono();
+   app.get('/users/:id/posts/:id', (c) => c.text('ok'));
+   ```
+
+2. Run Oxlint:
+
+   ```sh
+   pnpm exec oxlint check-hono.ts
+   ```
+
+   The path uses `:id` twice. Oxlint reports an error from `hono/no-duplicate-path-params`.
+
+3. Change the path to `/users/:userId/posts/:postId`.
+4. Run the same command again. Oxlint no longer reports the duplicate parameter.
+
+### Change the options in a preset
+
+Use `...all.rules` to keep the rules that you do not change.
+For each rule that you change, put the options object after the severity level.
 
 ```ts
 import { defineConfig } from 'oxlint';
-import { all } from 'oxlint-plugin-hono/oxlint';
+import { all } from 'oxlint-plugin-hono';
 
 export default defineConfig({
   ...all,
@@ -38,7 +99,9 @@ export default defineConfig({
 });
 ```
 
-Or register individual rules in `.oxlintrc.json`:
+### Enable one rule without a preset
+
+Use this `.oxlintrc.json` file instead of the preset configuration:
 
 ```json
 {
@@ -47,60 +110,74 @@ Or register individual rules in `.oxlintrc.json`:
 }
 ```
 
-Run `pnpm exec oxlint`. Oxlint's JS plugin API is experimental; this project tests against 1.99.0.
-
 ## Rules
 
-Both presets use the same severities. `recommended` enables the first eight; `all` adds nine warnings. Each rule links to its valid and invalid examples in the repository.
+<!-- rules:start -->
 
-| Rule (prefix with `hono/`)                                                      | Level | Presets |
-| ------------------------------------------------------------------------------- | ----- | ------- |
-| [param-name-mismatch](./src/rules/param-name-mismatch/cases.ts)                 | error | both    |
-| [no-duplicate-path-params](./src/rules/no-duplicate-path-params/cases.ts)       | error | both    |
-| [no-duplicate-routes](./src/rules/no-duplicate-routes/cases.ts)                 | error | both    |
-| [no-multiple-next](./src/rules/no-multiple-next/cases.ts)                       | error | both    |
-| [no-unused-context-response](./src/rules/no-unused-context-response/cases.ts)   | error | both    |
-| [prefer-http-exception](./src/rules/prefer-http-exception/cases.ts)             | warn  | both    |
-| [no-commented-out-route](./src/rules/no-commented-out-route/cases.ts)           | warn  | both    |
-| [max-path-name-length](./src/rules/max-path-name-length/cases.ts)               | warn  | both    |
-| [route-grouping](./src/rules/route-grouping/cases.ts)                           | warn  | all     |
-| [no-process-env](./src/rules/no-process-env/cases.ts)                           | warn  | all     |
-| [global-middleware-placement](./src/rules/global-middleware-placement/cases.ts) | warn  | all     |
-| [max-return](./src/rules/max-return/cases.ts)                                   | warn  | all     |
-| [valid-route-path](./src/rules/valid-route-path/cases.ts)                       | warn  | all     |
-| [basepath-variable-name](./src/rules/basepath-variable-name/cases.ts)           | warn  | all     |
-| [hono-instance-name](./src/rules/hono-instance-name/cases.ts)                   | warn  | all     |
-| [max-chain](./src/rules/max-chain/cases.ts)                                     | warn  | all     |
-| [max-lines-in-handler](./src/rules/max-lines-in-handler/cases.ts)               | warn  | all     |
+The `all` preset enables 17 rules. The `recommended` preset enables 8 of these rules at the same severity levels.
 
-### Options
+Select a rule name to see valid and invalid examples. Use the `hono/` prefix in your configuration, for example, `hono/max-chain`.
 
-Pass a single options object after the rule level, as in the example above.
+| Rule                                                                            | Severity | In `recommended` |
+| ------------------------------------------------------------------------------- | -------- | ---------------- |
+| [param-name-mismatch](./src/rules/param-name-mismatch/cases.ts)                 | error    | Yes              |
+| [no-duplicate-path-params](./src/rules/no-duplicate-path-params/cases.ts)       | error    | Yes              |
+| [no-duplicate-routes](./src/rules/no-duplicate-routes/cases.ts)                 | error    | Yes              |
+| [no-multiple-next](./src/rules/no-multiple-next/cases.ts)                       | error    | Yes              |
+| [no-unused-context-response](./src/rules/no-unused-context-response/cases.ts)   | error    | Yes              |
+| [prefer-http-exception](./src/rules/prefer-http-exception/cases.ts)             | warn     | Yes              |
+| [no-commented-out-route](./src/rules/no-commented-out-route/cases.ts)           | warn     | Yes              |
+| [max-path-name-length](./src/rules/max-path-name-length/cases.ts)               | warn     | Yes              |
+| [route-grouping](./src/rules/route-grouping/cases.ts)                           | warn     | No               |
+| [no-process-env](./src/rules/no-process-env/cases.ts)                           | warn     | No               |
+| [global-middleware-placement](./src/rules/global-middleware-placement/cases.ts) | warn     | No               |
+| [max-return](./src/rules/max-return/cases.ts)                                   | warn     | No               |
+| [valid-route-path](./src/rules/valid-route-path/cases.ts)                       | warn     | No               |
+| [basepath-variable-name](./src/rules/basepath-variable-name/cases.ts)           | warn     | No               |
+| [hono-instance-name](./src/rules/hono-instance-name/cases.ts)                   | warn     | No               |
+| [max-chain](./src/rules/max-chain/cases.ts)                                     | warn     | No               |
+| [max-lines-in-handler](./src/rules/max-lines-in-handler/cases.ts)               | warn     | No               |
 
-| Rule                                       | Options and defaults                                                                |
-| ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| max-chain                                  | `max: 8` chained calls                                                              |
-| max-lines-in-handler                       | `max: 40`, `skipBlankLines: false`, `skipComments: false`                           |
-| max-path-name-length                       | `max: 30` code points per static path segment                                       |
-| max-return                                 | `max: 5` return statements per handler                                              |
-| basepath-variable-name, hono-instance-name | `prefixes: []`, `suffixes: []`                                                      |
-| valid-route-path                           | Optional `mustMatch` and `mustNotMatch` regex strings and a `disallowedWords` array |
-| route-grouping                             | `order`: use, all, get, post, put, patch, delete, options, on                       |
+<!-- rules:end -->
 
-With default options, `valid-route-path` has no pattern to enforce and `hono-instance-name` warns once per affected file about the missing convention. Only `basepath-variable-name` emits fixes.
+### Rule options
+
+| Rule                     | Default settings                                                                  | What the rule checks                                                             |
+| ------------------------ | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `max-chain`              | `max: 8`                                                                          | Number of method calls in a chain                                                |
+| `max-lines-in-handler`   | `max: 40`, `skipBlankLines: false`, `skipComments: false`                         | Number of lines in a handler, including blank lines and lines with only comments |
+| `max-path-name-length`   | `max: 30`                                                                         | Number of Unicode code points in each static path segment                        |
+| `max-return`             | `max: 5`                                                                          | Number of `return` statements in a handler                                       |
+| `basepath-variable-name` | `prefixes: []`, `suffixes: []`                                                    | Whether the variable name matches the path in `basePath()`                       |
+| `hono-instance-name`     | `prefixes: []`, `suffixes: []`                                                    | Whether the instance name has a required prefix or suffix                        |
+| `valid-route-path`       | No patterns or prohibited words                                                   | Whether the path satisfies `mustMatch`, `mustNotMatch` and `disallowedWords`     |
+| `route-grouping`         | `order: ['use', 'all', 'get', 'post', 'put', 'patch', 'delete', 'options', 'on']` | Grouping of routes by instance and path, and the order of methods                |
+
+Two rules need options to enforce a naming convention:
+
+- For `hono-instance-name`, specify `prefixes`, `suffixes` or both. Otherwise, the rule warns once per file that declares a Hono instance.
+- For `valid-route-path`, specify at least one option. Use regular expression strings for `mustMatch` and `mustNotMatch`. Use an array of strings for `disallowedWords`.
+
+### Apply automatic fixes
+
+Only `basepath-variable-name` can change code. The `all` preset enables this rule. The `recommended` preset does not.
+
+To rename variables and their references, run `pnpm exec oxlint --fix`. The rule skips a rename if it could cause a name conflict.
+Other active Oxlint rules can also change files. Review the changes before you commit them.
 
 ## Development
 
-Each `src/rules/<rule-id>/` directory contains the implementation in `index.ts` and its valid and invalid examples in `cases.ts`. Vite discovers these fixtures for Oxlint’s RuleTester and CLI tests. To run just one rule, use `pnpm exec vitest run test/rules.test.ts -t max-chain`.
+Run these commands in the plugin repository.
 
-- `pnpm check` runs the formatting check, lint, type checking, build and tests.
-- `pnpm fmt` formats with Oxfmt. `pnpm lint` runs Oxlint.
-- `pnpm test` builds both formats with tsdown, runs Vitest, and installs a test tarball offline from the pnpm store.
-- `pnpm test:watch` watches the source rule tests without building the package.
-- `pnpm bench` measures the built plugin in fresh Oxlint CLI processes.
+| Command           | Purpose                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm check`      | Check generated files, formatting, lint results and types. Build the package and run the tests. |
+| `pnpm generate`   | Update the rule imports and the rule table in this file.                                        |
+| `pnpm fmt`        | Format files with Oxfmt.                                                                        |
+| `pnpm lint`       | Check the source code with Oxlint.                                                              |
+| `pnpm typecheck`  | Check types with tsrs.                                                                          |
+| `pnpm test`       | Build the package with tsdown and run all tests with Vitest.                                    |
+| `pnpm test:watch` | Run the rule tests again after each change. This command does not build the package.            |
+| `pnpm bench`      | Measure the time that Oxlint takes to check the test files.                                     |
 
-See [DESIGN.md](./DESIGN.md) for rule design and verification.
-
-## Origins
-
-The initial implementation adapted rules and examples from [eslint-plugin-hono 1.5.0](https://github.com/ouka-lab/eslint-plugin-hono/tree/849edef82c83f66479ee0c36da58ae0762b091ac). This project evolves independently for Oxlint. It does not run in ESLint or track another plugin’s behavior. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE) for attribution.
+See [Plugin design](./DESIGN.md) for instructions to add a rule and test a change.

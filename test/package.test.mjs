@@ -14,6 +14,8 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
         encoding: 'utf8',
       }),
     );
+    const outputs = pack.files.map(({ path }) => path).filter((path) => path.startsWith('dist/'));
+    assert.deepEqual(outputs.sort(), ['dist/index.d.mts', 'dist/index.mjs']);
     for (const name of ['LICENSE', 'NOTICE', 'README.md']) {
       assert.ok(
         pack.files.some((file) => file.path === name),
@@ -38,26 +40,35 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
         },
       }),
     );
+    // A frozen install can populate the store without caching registry metadata.
     execFileSync(
       'pnpm',
-      ['install', '--ignore-workspace', '--ignore-scripts', '--offline', '--no-frozen-lockfile'],
+      [
+        'install',
+        '--ignore-workspace',
+        '--ignore-scripts',
+        '--prefer-offline',
+        '--no-frozen-lockfile',
+      ],
       { cwd },
     );
 
     const example = join(cwd, 'example');
     mkdirSync(example);
     const path = join(example, 'app.ts');
+    const configFile = process.features.typescript ? 'oxlint.config.ts' : 'oxlint.config.mjs';
     for (const key of ['recommended', 'all']) {
       writeFileSync(path, "const wrong = new Hono().basePath('/api');\nwrong.get('/:id/:id', h);");
       writeFileSync(
-        join(cwd, 'oxlint.config.ts'),
+        join(cwd, configFile),
         `
         import { defineConfig } from 'oxlint';
-        import { ${key} } from 'oxlint-plugin-hono/oxlint';
+        import { ${key} } from 'oxlint-plugin-hono';
         export default defineConfig(${key});
       `,
       );
-      const check = (fix) => lint(example, 1, fix, '../oxlint.config.ts');
+      const check = (fix) =>
+        lint(example, 1, fix, { project: cwd, configFile: join(cwd, configFile) });
       const codes = check(false)
         .map((d) => d.code)
         .sort();
@@ -82,17 +93,12 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
       join(cwd, 'smoke.mjs'),
       `
       import assert from 'node:assert/strict';
-      import { createRequire } from 'node:module';
-      import esm from 'oxlint-plugin-hono';
-      import { all } from 'oxlint-plugin-hono/oxlint';
-      const require = createRequire(import.meta.url);
-      const cjs = require('oxlint-plugin-hono');
-      assert.deepEqual(require('oxlint-plugin-hono/oxlint').all, all);
-      for (const plugin of [esm, cjs]) {
-        assert.equal(Object.keys(plugin.rules).length, 17);
-        for (const rule of Object.values(plugin.rules)) {
-          assert.equal(typeof rule.createOnce, 'function');
-        }
+      import plugin, { all, recommended } from 'oxlint-plugin-hono';
+      assert.equal(Object.keys(plugin.rules).length, 17);
+      assert.equal(Object.keys(recommended.rules).length, 8);
+      for (const [id, rule] of Object.entries(plugin.rules)) {
+        assert.equal(typeof rule.createOnce, 'function');
+        assert.ok(Object.hasOwn(all.rules, 'hono/' + id));
       }
     `,
     );
@@ -102,19 +108,11 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
       join(cwd, 'config.mts'),
       `
       import { defineConfig } from 'oxlint';
-      import { recommended } from 'oxlint-plugin-hono/oxlint';
-      import plugin from 'oxlint-plugin-hono';
+      import plugin, { all, recommended } from 'oxlint-plugin-hono';
       const rule = plugin.rules['no-duplicate-routes'].createOnce;
+      const level: 'error' = all.rules['hono/no-duplicate-routes'];
       defineConfig(recommended);
-    `,
-    );
-    writeFileSync(
-      join(cwd, 'config.cts'),
-      `
-      import hono = require('oxlint-plugin-hono');
-      import presets = require('oxlint-plugin-hono/oxlint');
-      const rule = hono.rules['no-duplicate-routes'].createOnce;
-      const level: 'error' = presets.all.rules['hono/no-duplicate-routes'];
+      defineConfig(all);
     `,
     );
     execFileSync(
@@ -129,7 +127,6 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
         '--target',
         'es2023',
         'config.mts',
-        'config.cts',
       ],
       { cwd, stdio: 'inherit' },
     );

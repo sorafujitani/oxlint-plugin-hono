@@ -1,4 +1,6 @@
-import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import type { CreateOnceRule } from '@oxlint/plugins';
+import { isMethodCall } from '../../analysis/ast';
+import { getContextFunction } from '../../analysis/handlers';
 
 const RESPONSE_METHODS = new Set(['json', 'text', 'html', 'redirect', 'body', 'notFound']);
 
@@ -16,62 +18,18 @@ export const noUnusedContextResponse: CreateOnceRule = {
   },
 
   createOnce(context) {
-    const contextParamsStack: string[][] = [];
-
-    function enterFunction(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
-      const params: string[] = [];
-      if (node.params.length > 0) {
-        const firstParam = node.params[0];
-        if (firstParam.type === 'Identifier') {
-          params.push(firstParam.name);
-        }
-      }
-      contextParamsStack.push(params);
-    }
-
-    function exitFunction() {
-      contextParamsStack.pop();
-    }
-
     return {
-      before() {
-        contextParamsStack.length = 0;
-      },
-      FunctionDeclaration: enterFunction,
-      FunctionExpression: enterFunction,
-      ArrowFunctionExpression: enterFunction,
-      'FunctionDeclaration:exit': exitFunction,
-      'FunctionExpression:exit': exitFunction,
-      'ArrowFunctionExpression:exit': exitFunction,
-
       CallExpression(node) {
-        const callee = node.callee;
-        if (callee.type !== 'MemberExpression') return;
+        if (node.parent.type !== 'ExpressionStatement' || !isMethodCall(node)) return;
+        const { object, property } = node.callee;
+        if (object.type !== 'Identifier' || !RESPONSE_METHODS.has(property.name)) return;
+        if (!getContextFunction(context, object)) return;
 
-        const { object, property } = callee;
-
-        if (property.type !== 'Identifier' || !RESPONSE_METHODS.has(property.name)) {
-          return;
-        }
-
-        if (object.type !== 'Identifier') {
-          return;
-        }
-
-        const isContextParam = contextParamsStack.some((params) => params.includes(object.name));
-        if (!isContextParam) {
-          return;
-        }
-
-        if (node.parent.type === 'ExpressionStatement') {
-          context.report({
-            node,
-            messageId: 'unusedContextResponse',
-            data: {
-              methodName: `${object.name}.${property.name}()`,
-            },
-          });
-        }
+        context.report({
+          node,
+          messageId: 'unusedContextResponse',
+          data: { methodName: `${object.name}.${property.name}()` },
+        });
       },
     };
   },

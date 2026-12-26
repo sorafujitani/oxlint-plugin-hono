@@ -1,4 +1,5 @@
 import type { CreateOnceRule, ESTree, VisitorWithHooks } from '@oxlint/plugins';
+import { isFunctionNode } from '../../analysis/handlers';
 
 export const noMultipleNext: CreateOnceRule = {
   meta: {
@@ -26,7 +27,7 @@ export const noMultipleNext: CreateOnceRule = {
       funcStack.length = 0;
     }
 
-    // Oxlint supports code-path callbacks but omits their signatures from VisitorWithHooks.
+    // Oxlint runs code-path hooks, but VisitorWithHooks only types node callbacks.
     const visitor: VisitorWithHooks = {
       before: reset,
       after: reset,
@@ -36,17 +37,9 @@ export const noMultipleNext: CreateOnceRule = {
       onCodePathStart(_codePath: unknown, node: ESTree.Node) {
         let nextParamName: string | null = null;
 
-        if (
-          node.type === 'ArrowFunctionExpression' ||
-          node.type === 'FunctionExpression' ||
-          node.type === 'FunctionDeclaration'
-        ) {
-          if (node.params.length >= 2) {
-            const secondParam = node.params[1];
-            if (secondParam.type === 'Identifier') {
-              nextParamName = secondParam.name;
-            }
-          }
+        if (isFunctionNode(node)) {
+          const secondParam = node.params[1];
+          if (secondParam?.type === 'Identifier') nextParamName = secondParam.name;
         }
 
         funcInfo = {
@@ -59,7 +52,7 @@ export const noMultipleNext: CreateOnceRule = {
 
       onCodePathEnd() {
         funcStack.pop();
-        funcInfo = funcStack.length > 0 ? funcStack[funcStack.length - 1] : null;
+        funcInfo = funcStack.at(-1) ?? null;
       },
 
       onCodePathSegmentStart(segment: Segment) {
@@ -101,13 +94,7 @@ export const noMultipleNext: CreateOnceRule = {
             });
             return;
           }
-          if (
-            current.type === 'FunctionExpression' ||
-            current.type === 'ArrowFunctionExpression' ||
-            current.type === 'FunctionDeclaration'
-          ) {
-            break;
-          }
+          if (isFunctionNode(current)) break;
           current = current.parent;
         }
 

@@ -2,6 +2,8 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "app.get('/items/:item-id{[0-9]+}', ctx => ctx.req.param('item-id'));",
+    "app.get('/items/:id', c => { const read = c => c.req.param('other'); return c.text('ok'); });",
     `
       const app = new Hono();
       app.get('/posts/:id', (c) => {
@@ -45,6 +47,15 @@ export default {
     `,
   ],
   invalid: [
+    {
+      code: "app.on('GET', '/items/:id', c => { const read = () => c.req.param('other'); return read(); });",
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'other', routePath: '/items/:id', expectedParams: 'id' },
+        },
+      ],
+    },
     {
       code: `
         const app = new Hono();

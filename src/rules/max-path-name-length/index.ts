@@ -1,15 +1,7 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { pathVisitor, splitRoutingPath } from '../../paths';
-
-type Options = {
-  max?: number;
-};
-
-const DEFAULT_MAX = 30;
-
-function staticSegments(path: string): string[] {
-  return splitRoutingPath(path).filter((segment) => !segment.startsWith(':'));
-}
+import { staticSegments } from '../../analysis/paths';
+import { pathVisitor } from '../../analysis/routes';
+import { limitSchema, type LimitOptions } from '../../options';
 
 export const maxPathNameLength: CreateOnceRule = {
   meta: {
@@ -17,20 +9,12 @@ export const maxPathNameLength: CreateOnceRule = {
     docs: {
       description: 'Enforce a maximum length for each `/`-separated segment of a route path',
     },
-    schema: [
-      {
-        type: 'object',
-        properties: {
-          max: { type: 'integer', minimum: 1 },
-        },
-        additionalProperties: false,
-      },
-    ],
+    schema: limitSchema,
     messages: {
       tooLong:
         "Route path segment '{{segment}}' in '{{path}}' is {{length}} characters long. The maximum allowed is {{max}}.",
     },
-    defaultOptions: [{ max: DEFAULT_MAX }],
+    defaultOptions: [{ max: 30 }],
   },
 
   createOnce(context) {
@@ -52,8 +36,7 @@ export const maxPathNameLength: CreateOnceRule = {
 
     return {
       before() {
-        const options = context.options[0] as Options | undefined;
-        max = options?.max ?? DEFAULT_MAX;
+        max = (context.options[0] as LimitOptions).max;
       },
       CallExpression: pathVisitor(context, check),
     };

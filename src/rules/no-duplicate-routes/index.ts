@@ -1,11 +1,12 @@
 import type { CreateOnceRule, ESTree, Variable } from '@oxlint/plugins';
-import { findVariable } from '../../utils';
-import { ROUTE_METHODS } from '../../instances';
-import { getStaticString, splitRoutingPath } from '../../paths';
-
-const METHOD_ALL = 'ALL';
-
-const CHAINABLE_METHODS = new Set(['on', 'use', 'route', 'mount', 'onError', 'notFound']);
+import { METHOD_NAME_ALL } from 'hono/router';
+import { mergePath } from 'hono/utils/url';
+import { getStaticString } from '../../analysis/ast';
+import { isInlineFunction } from '../../analysis/handlers';
+import { isHonoMethodCall, isNewHono } from '../../analysis/instances';
+import { expandOptionalParameter, PARAM_SEGMENT, splitRoutingPath } from '../../analysis/paths';
+import { ROUTE_METHODS } from '../../analysis/routes';
+import { findVariable, isReassigned } from '../../analysis/scope';
 
 const UNCONDITIONAL_PARENTS = new Set<string>([
   'CallExpression',
@@ -44,37 +45,6 @@ type InstanceRef = {
   lastMethods: Set<string>;
 };
 
-// Ported from hono/utils/url; see NOTICE.
-function mergePath(base: string, sub: string): string {
-  const lead = base[0] === '/' ? '' : '/';
-  if (sub === '/') return `${lead}${base}`;
-  const sep = base[base.length - 1] === '/' ? '' : '/';
-  return `${lead}${base}${sep}${sub[0] === '/' ? sub.slice(1) : sub}`;
-}
-
-function expandOptionalParameter(path: string): string[] {
-  if (!path.endsWith('?') || !path.includes(':')) return [path];
-
-  const results: string[] = [];
-  let basePath = '';
-  for (const segment of path.split('/')) {
-    if (segment !== '' && !segment.includes(':')) {
-      basePath += '/' + segment;
-    } else if (segment.includes(':')) {
-      if (segment.endsWith('?')) {
-        results.push(results.length === 0 && basePath === '' ? '/' : basePath);
-        basePath += '/' + segment.slice(0, -1);
-        results.push(basePath);
-      } else {
-        basePath += '/' + segment;
-      }
-    }
-  }
-  return [...new Set(results)];
-}
-
-const PARAM_SEGMENT = /^:([^{}]+)(\{.+\})?$/;
-
 function matchKey(path: string, strict: boolean): string {
   let key = splitRoutingPath(path)
     .map((segment) => {
@@ -91,14 +61,10 @@ function matchKey(path: string, strict: boolean): string {
   return key;
 }
 
-function isFunction(node: ESTree.Node): node is ESTree.ArrowFunctionExpression | ESTree.Function {
-  return node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression';
-}
-
 function startsWithHandler(args: ESTree.Argument[]): boolean {
   const first = args[0];
   if (!first || getStaticString(first) !== null) return false;
-  return isFunction(first) || first.type === 'CallExpression' || args.length === 1;
+  return isInlineFunction(first) || first.type === 'CallExpression' || args.length === 1;
 }
 
 function reportTarget(node: ESTree.CallExpression): ESTree.Node {
@@ -106,7 +72,7 @@ function reportTarget(node: ESTree.CallExpression): ESTree.Node {
 }
 
 function hasMiddlewareLikeHandler(handlers: ESTree.Node[]): boolean {
-  return handlers.some((handler) => isFunction(handler) && handler.params.length >= 2);
+  return handlers.some((handler) => isInlineFunction(handler) && handler.params.length >= 2);
 }
 
 function getHome(node: ESTree.Node): ESTree.Node {
@@ -184,7 +150,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
       limit = table.entries.length,
     ): RouteEntry | undefined {
       const { method, path, middlewareLike } = entry;
-      const all = table.first.get(METHOD_ALL);
+      const all = table.first.get(METHOD_NAME_ALL);
       let specific = table.first.get(method);
       if (!specific && !middlewareLike) {
         specific = new Map();
@@ -223,7 +189,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
         context.report({
           node: reportTarget(node),
           messageId:
-            conflict.method === METHOD_ALL && method !== METHOD_ALL
+            conflict.method === METHOD_NAME_ALL && method !== METHOD_NAME_ALL
               ? 'shadowedByAll'
               : 'duplicateRoute',
           data: { method, path: fullPath, line: conflict.line },
@@ -330,9 +296,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
       before: reset,
       after: reset,
       NewExpression(node) {
-        if (node.callee.type !== 'Identifier' || node.callee.name !== 'Hono') {
-          return;
-        }
+        if (!isNewHono(node)) return;
 
         const options = node.arguments[0];
         const strict = !(
@@ -357,19 +321,8 @@ export const noDuplicateRoutes: CreateOnceRule = {
       },
 
       'CallExpression:exit'(node: ESTree.CallExpression) {
-        if (
-          node.callee.type !== 'MemberExpression' ||
-          node.callee.computed ||
-          node.callee.property.type !== 'Identifier'
-        ) {
-          return;
-        }
-
+        if (!isHonoMethodCall(node)) return;
         const name = node.callee.property.name;
-        const isKnown =
-          ROUTE_METHODS.has(name) || CHAINABLE_METHODS.has(name) || name === 'basePath';
-        if (!isKnown) return;
-
         const ref = resolveRef(node.callee.object);
         if (!ref) return;
 
@@ -405,10 +358,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
         if (!ref) return;
 
         for (const variable of context.sourceCode.getDeclaredVariables(node)) {
-          const reassigned = variable.references.some(
-            (reference) => reference.isWrite() && reference.identifier !== node.id,
-          );
-          if (!reassigned) variableRefs.set(variable, ref);
+          if (!isReassigned(variable, node.id)) variableRefs.set(variable, ref);
         }
       },
     };

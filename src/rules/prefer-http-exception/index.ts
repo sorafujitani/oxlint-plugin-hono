@@ -70,15 +70,14 @@ export const preferHttpException: CreateOnceRule = {
           typeof argument.arguments[0].value === 'string'
         ) {
           const message = argument.arguments[0].value;
-          const lowerMessage = message.toLowerCase();
-
-          if (HTTP_ERRORS[lowerMessage]) {
+          const key = message.toLowerCase();
+          if (Object.hasOwn(HTTP_ERRORS, key)) {
             context.report({
               node: argument,
               messageId: 'preferHttpException',
               data: {
-                status: HTTP_ERRORS[lowerMessage],
-                message: message,
+                status: HTTP_ERRORS[key],
+                message,
               },
             });
           }

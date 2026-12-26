@@ -1,16 +1,10 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import { getStaticString, isMethodCall } from '../../analysis/ast';
+import { isNewHono } from '../../analysis/instances';
 
-type Options = {
-  order?: string[];
-};
-
-const DEFAULT_ORDER = ['use', 'all', 'get', 'post', 'put', 'patch', 'delete', 'options', 'on'];
-
-type RouteDefinition = {
-  instance: string | null;
-  path: string;
-  methods: { name: string; node: ESTree.MemberExpression }[];
-  statement: ESTree.Statement;
+type Group = {
+  lastPath: string | null;
+  lastMethod: Map<string, string>;
 };
 
 export const routeGrouping: CreateOnceRule = {
@@ -41,211 +35,71 @@ export const routeGrouping: CreateOnceRule = {
         "All routes for '{{instance}}' should be defined together before defining routes for another instance.",
     },
     defaultOptions: [
-      {
-        order: DEFAULT_ORDER,
-      },
+      { order: ['use', 'all', 'get', 'post', 'put', 'patch', 'delete', 'options', 'on'] },
     ],
   },
   createOnce(context) {
     let order: string[];
 
-    function getRootIdentifierName(node: ESTree.MemberExpression): string | null {
-      let current = node.object;
-      while (current.type === 'MemberExpression') {
-        current = current.object;
-      }
-      if (current.type === 'Identifier') {
-        return current.name;
-      }
-      return null;
-    }
-
-    function getMethodChain(
-      node: ESTree.CallExpression,
-    ): { name: string; node: ESTree.MemberExpression }[] {
-      const methods: { name: string; node: ESTree.MemberExpression }[] = [];
-      let current: ESTree.Expression | ESTree.Super = node;
-
-      while (current.type === 'CallExpression') {
-        if (
-          current.callee.type === 'MemberExpression' &&
-          current.callee.property.type === 'Identifier'
-        ) {
-          const methodName = current.callee.property.name;
-          if (order.includes(methodName)) {
-            methods.unshift({
-              name: methodName,
-              node: current.callee,
-            });
-          }
-        }
-        if (current.callee.type === 'MemberExpression') {
-          current = current.callee.object;
-        } else {
-          break;
-        }
-      }
-      return methods;
-    }
-
-    function getRoutePath(node: ESTree.CallExpression): string | null {
-      const stack: ESTree.CallExpression[] = [];
-      let temp: ESTree.Expression | ESTree.Super = node;
-      while (temp.type === 'CallExpression') {
-        stack.push(temp);
-        if (temp.callee.type === 'MemberExpression') {
-          temp = temp.callee.object;
-        } else {
-          break;
-        }
-      }
-
-      while (stack.length > 0) {
-        const call = stack.pop()!;
-        if (
-          call.callee.type === 'MemberExpression' &&
-          call.callee.property.type === 'Identifier' &&
-          order.includes(call.callee.property.name)
-        ) {
-          if (call.arguments.length > 0 && call.arguments[0].type === 'Literal') {
-            return String(call.arguments[0].value);
-          }
-        }
-      }
-
-      return null;
-    }
-
     function checkBlock(node: ESTree.BlockStatement | ESTree.Program) {
-      const routes: RouteDefinition[] = [];
-      const honoInstances = new Set<string>();
-
+      const groups = new Map<string, Group>();
+      let active: Group | undefined;
       for (const statement of node.body) {
         if (statement.type === 'VariableDeclaration') {
-          for (const decl of statement.declarations) {
-            if (
-              decl.init &&
-              decl.init.type === 'NewExpression' &&
-              decl.init.callee.type === 'Identifier' &&
-              decl.init.callee.name === 'Hono' &&
-              decl.id.type === 'Identifier'
-            ) {
-              honoInstances.add(decl.id.name);
+          for (const { id, init } of statement.declarations) {
+            if (init && isNewHono(init) && id.type === 'Identifier') {
+              groups.set(id.name, { lastPath: null, lastMethod: new Map() });
             }
           }
-        }
 
-        if (
-          statement.type !== 'ExpressionStatement' ||
-          statement.expression.type !== 'CallExpression'
-        ) {
           continue;
         }
 
-        const callExpr = statement.expression;
-        if (callExpr.callee.type !== 'MemberExpression') {
+        if (statement.type !== 'ExpressionStatement' || !isMethodCall(statement.expression))
           continue;
+        const call = statement.expression;
+        const { object, property } = call.callee;
+        if (object.type !== 'Identifier') continue;
+        const instance = object.name;
+        const group = groups.get(instance);
+        if (!group) continue;
+
+        const method = property.name;
+        const index = order.indexOf(method);
+        if (index < 0) continue;
+        const path = getStaticString(call.arguments[method === 'on' ? 1 : 0]);
+        if (path === null) continue;
+
+        if (active !== group && group.lastPath !== null) {
+          context.report({ node: call.callee, messageId: 'instanceGroup', data: { instance } });
         }
-        const instanceName = getRootIdentifierName(callExpr.callee);
-        if (!instanceName || !honoInstances.has(instanceName)) {
-          continue;
-        }
+        active = group;
 
-        const methods = getMethodChain(callExpr);
-        if (methods.length === 0) {
-          continue;
-        }
-
-        const path = getRoutePath(callExpr);
-        if (path === null) {
-          continue;
-        }
-
-        routes.push({
-          instance: instanceName,
-          path,
-          methods,
-          statement,
-        });
-      }
-
-      const instanceStates = new Map<string, { seenPaths: Set<string>; lastPath: string | null }>();
-      const pathMethods = new Map<string, Pick<RouteDefinition, 'path' | 'methods'>>();
-      let activeInstance: string | null = null;
-      const finishedInstances = new Set<string>();
-
-      for (const route of routes) {
-        if (!route.instance) continue;
-
-        if (activeInstance !== route.instance) {
-          if (finishedInstances.has(route.instance)) {
+        const prevMethod = group.lastMethod.get(path);
+        if (prevMethod !== undefined) {
+          if (path !== group.lastPath) {
             context.report({
-              node: route.methods[0].node,
-              messageId: 'instanceGroup',
-              data: { instance: route.instance },
-            });
-          }
-          if (activeInstance) {
-            finishedInstances.add(activeInstance);
-          }
-          activeInstance = route.instance;
-        }
-
-        if (!instanceStates.has(route.instance)) {
-          instanceStates.set(route.instance, {
-            seenPaths: new Set(),
-            lastPath: null,
-          });
-        }
-        const state = instanceStates.get(route.instance)!;
-
-        if (route.path !== state.lastPath) {
-          if (state.seenPaths.has(route.path)) {
-            context.report({
-              node: route.methods[0].node,
+              node: call.callee,
               messageId: 'routeGroup',
-              data: {
-                path: route.path,
-                instance: route.instance,
-              },
+              data: { path, instance },
             });
           }
-          state.seenPaths.add(route.path);
-          state.lastPath = route.path;
-        }
-
-        const pathKey = `${route.instance}/${route.path}`;
-        const group = pathMethods.get(pathKey);
-        if (group) group.methods.push(...route.methods);
-        else pathMethods.set(pathKey, { path: route.path, methods: route.methods });
-      }
-
-      for (const { path, methods } of pathMethods.values()) {
-        for (let i = 0; i < methods.length - 1; i++) {
-          const current = methods[i];
-          const next = methods[i + 1];
-          const currentIndex = order.indexOf(current.name);
-          const nextIndex = order.indexOf(next.name);
-
-          if (currentIndex > nextIndex) {
+          if (order.indexOf(prevMethod) > index) {
             context.report({
-              node: next.node,
+              node: call.callee,
               messageId: 'methodOrder',
-              data: {
-                method: next.name,
-                prevMethod: current.name,
-                path,
-              },
+              data: { method, prevMethod, path },
             });
           }
         }
+        group.lastPath = path;
+        group.lastMethod.set(path, method);
       }
     }
 
     return {
       before() {
-        const options = context.options[0] as Options | undefined;
-        order = options?.order || DEFAULT_ORDER;
+        order = (context.options[0] as { order: string[] }).order;
       },
       Program: checkBlock,
       BlockStatement: checkBlock,

@@ -1,10 +1,12 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { pathVisitor, splitRoutingPath } from '../../paths';
+import { staticSegments } from '../../analysis/paths';
+import { pathVisitor } from '../../analysis/routes';
+import { stringList } from '../../options';
 
 type Options = {
   mustMatch?: string;
   mustNotMatch?: string;
-  disallowedWords?: string[];
+  disallowedWords: string[];
 };
 
 function toWords(text: string): string[] {
@@ -17,8 +19,7 @@ function toWords(text: string): string[] {
 }
 
 function segmentWords(path: string): string[][] {
-  return splitRoutingPath(path)
-    .filter((segment) => !segment.startsWith(':'))
+  return staticSegments(path)
     .map(toWords)
     .filter((words) => words.length > 0);
 }
@@ -43,11 +44,7 @@ export const validRoutePath: CreateOnceRule = {
         properties: {
           mustMatch: { type: 'string' },
           mustNotMatch: { type: 'string' },
-          disallowedWords: {
-            type: 'array',
-            items: { type: 'string', minLength: 1 },
-            uniqueItems: true,
-          },
+          disallowedWords: stringList,
         },
         additionalProperties: false,
       },
@@ -57,7 +54,7 @@ export const validRoutePath: CreateOnceRule = {
       mustNotMatch: "Route path '{{path}}' must not match the pattern '{{pattern}}'.",
       mustMatch: "Route path '{{path}}' must match the pattern '{{pattern}}'.",
     },
-    defaultOptions: [{}],
+    defaultOptions: [{ disallowedWords: [] }],
   },
   createOnce(context) {
     let options: Options;
@@ -94,11 +91,11 @@ export const validRoutePath: CreateOnceRule = {
 
     return {
       before() {
-        options = (context.options[0] ?? {}) as Options;
+        options = context.options[0] as Options;
         mustMatch = options.mustMatch === undefined ? null : new RegExp(options.mustMatch, 'u');
         mustNotMatch =
           options.mustNotMatch === undefined ? null : new RegExp(options.mustNotMatch, 'u');
-        disallowedWords = (options.disallowedWords ?? [])
+        disallowedWords = options.disallowedWords
           .map((word) => ({ word, words: toWords(word) }))
           .filter((entry) => entry.words.length > 0);
         return !!(mustMatch || mustNotMatch || disallowedWords.length);

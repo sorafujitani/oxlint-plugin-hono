@@ -2,6 +2,7 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    'const handler = (c, process) => c.text(process.env.VALUE);',
     {
       code: `
           const handler = (c) => {
@@ -35,6 +36,10 @@ export default {
     },
   ],
   invalid: [
+    {
+      code: "const handler = c => { const inner = c => c.text('ok'); return c.text(process.env.VALUE); };",
+      errors: [{ messageId: 'noProcessEnv' }],
+    },
     {
       code: `
           const handler = (c) => {

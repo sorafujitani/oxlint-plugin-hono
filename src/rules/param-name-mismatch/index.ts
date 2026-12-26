@@ -1,30 +1,8 @@
-import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-
-const TARGET_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'all'];
-
-function getRouteParams(path: string): string[] {
-  const params: string[] = [];
-  const regex = /:([a-zA-Z0-9_]+)(\?)?/g;
-  let match;
-  while ((match = regex.exec(path)) !== null) {
-    params.push(match[1]);
-  }
-  return params;
-}
-
-function isParamCall(node: ESTree.CallExpression, contextName: string): boolean {
-  const { callee } = node;
-  return (
-    callee.type === 'MemberExpression' &&
-    callee.property.type === 'Identifier' &&
-    callee.property.name === 'param' &&
-    callee.object.type === 'MemberExpression' &&
-    callee.object.property.type === 'Identifier' &&
-    callee.object.property.name === 'req' &&
-    callee.object.object.type === 'Identifier' &&
-    callee.object.object.name === contextName
-  );
-}
+import type { CreateOnceRule } from '@oxlint/plugins';
+import { getStaticString, isMethodCall } from '../../analysis/ast';
+import { getContextFunction } from '../../analysis/handlers';
+import { pathParameters } from '../../analysis/paths';
+import { HANDLER_METHODS } from '../../analysis/routes';
 
 export const paramNameMismatch: CreateOnceRule = {
   meta: {
@@ -40,74 +18,38 @@ export const paramNameMismatch: CreateOnceRule = {
   },
 
   createOnce(context) {
-    function validateHandler(
-      handlerNode: ESTree.Node,
-      contextParamName: string,
-      definedParams: string[],
-      routePath: string,
-    ) {
-      function visit(node: ESTree.Node) {
-        if (node.type === 'CallExpression' && isParamCall(node, contextParamName)) {
-          const param = node.arguments[0];
-          if (
-            param?.type === 'Literal' &&
-            typeof param.value === 'string' &&
-            !definedParams.includes(param.value)
-          ) {
-            context.report({
-              node: param,
-              messageId: 'paramMismatch',
-              data: {
-                paramName: param.value,
-                routePath,
-                expectedParams: definedParams.length > 0 ? definedParams.join(', ') : '(none)',
-              },
-            });
-          }
-        }
-
-        type Child = ESTree.Node | (ESTree.Node | null)[] | null | undefined;
-        // SAFETY: visitorKeys selects only child nodes and lists.
-        const children = node as unknown as Record<string, Child>;
-        for (const key of context.sourceCode.visitorKeys[node.type] ?? []) {
-          const child = children[key];
-          if (!child) continue;
-          if (Array.isArray(child)) {
-            for (const item of child) {
-              if (item) visit(item);
-            }
-          } else {
-            visit(child);
-          }
-        }
-      }
-
-      visit(handlerNode);
-    }
-
     return {
       CallExpression(node) {
-        const { callee } = node;
+        if (!isMethodCall(node) || node.callee.property.name !== 'param') return;
+        const req = node.callee.object;
         if (
-          callee.type !== 'MemberExpression' ||
-          callee.property.type !== 'Identifier' ||
-          !TARGET_METHODS.includes(callee.property.name) ||
-          node.arguments.length < 2
+          req.type !== 'MemberExpression' ||
+          req.computed ||
+          req.property.type !== 'Identifier' ||
+          req.property.name !== 'req' ||
+          req.object.type !== 'Identifier'
         )
           return;
 
-        const path = node.arguments[0];
-        if (path.type !== 'Literal' || typeof path.value !== 'string') return;
-        const definedParams = getRouteParams(path.value);
+        const param = node.arguments[0];
+        const paramName = getStaticString(param);
+        if (paramName === null) return;
 
-        for (let i = 1; i < node.arguments.length; i++) {
-          const handler = node.arguments[i];
-          if (handler.type !== 'ArrowFunctionExpression' && handler.type !== 'FunctionExpression')
-            continue;
-          const contextParam = handler.params[0];
-          if (!handler.body || contextParam?.type !== 'Identifier') continue;
-          validateHandler(handler.body, contextParam.name, definedParams, path.value);
-        }
+        const handler = getContextFunction(context, req.object);
+        const route = handler?.parent;
+        if (!route || !isMethodCall(route)) return;
+        const method = route.callee.property.name;
+        if (!HANDLER_METHODS.has(method)) return;
+        const routePath = getStaticString(route.arguments[method === 'on' ? 1 : 0]);
+        if (routePath === null) return;
+
+        const params = pathParameters(routePath);
+        if (params.includes(paramName)) return;
+        context.report({
+          node: param,
+          messageId: 'paramMismatch',
+          data: { paramName, routePath, expectedParams: params.join(', ') || '(none)' },
+        });
       },
     };
   },

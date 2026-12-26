@@ -2,6 +2,7 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "app.get('/', c => { { const c = other; c.json(); } return c.text('ok'); });",
     `
       const app = new Hono();
       app.get('/', (c) => {

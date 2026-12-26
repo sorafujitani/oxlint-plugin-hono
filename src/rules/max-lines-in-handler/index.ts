@@ -1,13 +1,8 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { createHandlerResolver, type FunctionNode } from '../../handlers';
+import { createHandlerResolver, type FunctionNode } from '../../analysis/handlers';
+import { maxProperty } from '../../options';
 
-type Options = {
-  max?: number;
-  skipBlankLines?: boolean;
-  skipComments?: boolean;
-};
-
-const DEFAULT_MAX = 40;
+const defaults = { max: 40, skipBlankLines: false, skipComments: false };
 
 export const maxLinesInHandler: CreateOnceRule = {
   meta: {
@@ -19,10 +14,7 @@ export const maxLinesInHandler: CreateOnceRule = {
       {
         type: 'object',
         properties: {
-          max: {
-            type: 'integer',
-            minimum: 1,
-          },
+          max: maxProperty,
           skipBlankLines: {
             type: 'boolean',
           },
@@ -36,13 +28,11 @@ export const maxLinesInHandler: CreateOnceRule = {
     messages: {
       tooManyLines: 'Route handler has too many lines ({{count}}). Maximum allowed is {{max}}.',
     },
-    defaultOptions: [{ max: DEFAULT_MAX }],
+    defaultOptions: [defaults],
   },
 
   createOnce(context) {
-    let max: number;
-    let skipBlankLines: boolean;
-    let skipComments: boolean;
+    let options: typeof defaults;
     const { getHandlers } = createHandlerResolver(context);
 
     const handlers = new Set<FunctionNode>();
@@ -68,6 +58,7 @@ export const maxLinesInHandler: CreateOnceRule = {
 
     function countLines(handler: ESTree.Node, commentLines: Set<number>): number {
       const { start, end } = handler.loc;
+      const { skipBlankLines, skipComments } = options;
       if (!skipBlankLines && !skipComments) return end.line - start.line + 1;
       let count = 0;
       for (let line = start.line; line <= end.line; line++) {
@@ -84,17 +75,15 @@ export const maxLinesInHandler: CreateOnceRule = {
 
     return {
       before() {
-        const options = context.options[0] as Options | undefined;
         reset();
-        max = options?.max ?? DEFAULT_MAX;
-        skipBlankLines = options?.skipBlankLines ?? false;
-        skipComments = options?.skipComments ?? false;
+        options = context.options[0] as typeof defaults;
       },
       after: reset,
       CallExpression(node) {
         for (const handler of getHandlers(node)) handlers.add(handler);
       },
       'Program:exit'() {
+        const { skipComments, max } = options;
         const commentLines = skipComments ? getCommentOnlyLines() : new Set<number>();
         for (const handler of handlers) {
           const count = countLines(handler, commentLines);

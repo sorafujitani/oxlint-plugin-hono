@@ -109,6 +109,18 @@ export default {
       ],
     },
     {
+      code: `app.get('/:id{x/y}/@4/:id', handler);`,
+      errors: [
+        { messageId: 'duplicateParam', data: { routePath: '/:id{x/y}/@4/:id', paramName: 'id' } },
+      ],
+    },
+    {
+      code: `app.get('/:id{[}/:id', handler);`,
+      errors: [
+        { messageId: 'duplicateParam', data: { routePath: '/:id{[}/:id', paramName: 'id' } },
+      ],
+    },
+    {
       code: `
         const app = new Hono();
         app.get('/a/:id/b/:id/c/:id', (c) => c.text('ok'));

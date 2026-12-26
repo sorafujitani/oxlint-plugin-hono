@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createRequire } from 'node:module';
 
 export function workspace(run) {
   mkdirSync('.work', { recursive: true });
@@ -26,9 +25,12 @@ export function config(cwd, settings) {
   );
 }
 
-export function runOxlint(cwd, fix = false, configFile = '.oxlintrc.json') {
-  const require = createRequire(resolve(cwd, 'package.json'));
-  const cli = resolve(require.resolve('oxlint/package.json'), '../bin/oxlint');
+export function runOxlint(
+  cwd,
+  fix = false,
+  { project = process.cwd(), configFile = '.oxlintrc.json' } = {},
+) {
+  const cli = resolve(project, 'node_modules/oxlint/bin/oxlint');
   const result = spawnSync(
     process.execPath,
     [
@@ -49,8 +51,9 @@ export function runOxlint(cwd, fix = false, configFile = '.oxlintrc.json') {
   return result;
 }
 
-export function lint(cwd, files, fix, configFile) {
-  const result = runOxlint(cwd, fix, configFile);
+export function lint(cwd, files, fix, options) {
+  const result = runOxlint(cwd, fix, options);
+  assert.match(result.stdout, /^\s*\{/, result.stdout || result.stderr);
   const { diagnostics, number_of_files } = JSON.parse(result.stdout);
   assert.equal(number_of_files, files, result.stderr);
   for (const diagnostic of diagnostics) {

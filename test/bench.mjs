@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
-import * as presets from 'oxlint-plugin-hono/oxlint';
+import * as presets from 'oxlint-plugin-hono';
 import { config, lint, workspace } from './oxlint.mjs';
 
 const runs = 8;

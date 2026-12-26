@@ -1,4 +1,6 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import { isFunctionNode } from '../../analysis/handlers';
+import { findVariable } from '../../analysis/scope';
 
 export const noProcessEnv: CreateOnceRule = {
   meta: {
@@ -14,40 +16,32 @@ export const noProcessEnv: CreateOnceRule = {
   },
 
   createOnce(context) {
-    let inHonoHandler = false;
+    let handlerDepth = 0;
 
     function isHonoHandler(node: ESTree.Node): boolean {
-      if (
-        node.type !== 'ArrowFunctionExpression' &&
-        node.type !== 'FunctionExpression' &&
-        node.type !== 'FunctionDeclaration'
-      ) {
-        return false;
-      }
+      if (!isFunctionNode(node)) return false;
       return node.params.some((param) => param.type === 'Identifier' && param.name === 'c');
     }
 
     return {
       before() {
-        inHonoHandler = false;
+        handlerDepth = 0;
       },
       ':function': (node: ESTree.Node) => {
-        if (isHonoHandler(node)) {
-          inHonoHandler = true;
-        }
+        if (isHonoHandler(node)) handlerDepth++;
       },
       ':function:exit': (node: ESTree.Node) => {
-        if (isHonoHandler(node)) {
-          inHonoHandler = false;
-        }
+        if (isHonoHandler(node)) handlerDepth--;
       },
       MemberExpression(node: ESTree.MemberExpression) {
         if (
-          inHonoHandler &&
+          handlerDepth > 0 &&
+          !node.computed &&
           node.object.type === 'Identifier' &&
           node.object.name === 'process' &&
           node.property.type === 'Identifier' &&
-          node.property.name === 'env'
+          node.property.name === 'env' &&
+          !findVariable(context.sourceCode.getScope(node), 'process')?.defs.length
         ) {
           context.report({
             node,

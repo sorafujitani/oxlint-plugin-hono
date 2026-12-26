@@ -2,6 +2,7 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "throw new Error('constructor');",
     `throw new Error('Something went wrong');`,
     `throw new Error('Database connection failed');`,
     `throw new Error('Invalid input');`,

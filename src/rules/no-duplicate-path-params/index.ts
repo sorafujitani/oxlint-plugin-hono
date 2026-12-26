@@ -1,47 +1,9 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { splitRoutingPath } from '../../paths';
+import { getStaticString, isMethodCall } from '../../analysis/ast';
+import { pathParameters } from '../../analysis/paths';
+import { HANDLER_METHODS } from '../../analysis/routes';
 
-const PATH_ARG_INDEX: Record<string, number> = {
-  get: 0,
-  post: 0,
-  put: 0,
-  patch: 0,
-  delete: 0,
-  options: 0,
-  all: 0,
-  use: 0,
-  route: 0,
-  mount: 0,
-  basePath: 0,
-  on: 1,
-};
-
-const PARAM_SEGMENT = /^:([^{}]+)(?:\{.+\})?$/;
-
-function extractPathParams(path: string): string[] {
-  const params: string[] = [];
-
-  for (const segment of splitRoutingPath(path)) {
-    const match = PARAM_SEGMENT.exec(segment);
-    if (!match) continue;
-    params.push(match[1].replace(/\?$/, ''));
-  }
-
-  return params;
-}
-
-function getRoutePath(node: ESTree.Node): string | null {
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    return node.value.startsWith('/') ? node.value : null;
-  }
-
-  if (node.type === 'TemplateLiteral' && node.quasis.length === 1) {
-    const cooked = node.quasis[0].value.cooked;
-    return cooked && cooked.startsWith('/') ? cooked : null;
-  }
-
-  return null;
-}
+const PATH_METHODS = new Set([...HANDLER_METHODS, 'use', 'route', 'mount', 'basePath']);
 
 export const noDuplicatePathParams: CreateOnceRule = {
   meta: {
@@ -58,13 +20,14 @@ export const noDuplicatePathParams: CreateOnceRule = {
 
   createOnce(context) {
     function checkPathNode(node: ESTree.Node) {
-      const routePath = getRoutePath(node);
-      if (routePath === null || routePath.indexOf(':') === routePath.lastIndexOf(':')) return;
+      const routePath = getStaticString(node);
+      if (!routePath?.startsWith('/') || routePath.indexOf(':') === routePath.lastIndexOf(':'))
+        return;
 
       const seen = new Set<string>();
       const reported = new Set<string>();
 
-      for (const name of extractPathParams(routePath)) {
+      for (const name of pathParameters(routePath)) {
         if (!seen.has(name)) {
           seen.add(name);
           continue;
@@ -82,13 +45,12 @@ export const noDuplicatePathParams: CreateOnceRule = {
 
     return {
       CallExpression(node) {
-        if (node.callee.type !== 'MemberExpression' || node.callee.property.type !== 'Identifier')
-          return;
+        if (!isMethodCall(node)) return;
 
-        const index = PATH_ARG_INDEX[node.callee.property.name];
-        if (index === undefined) return;
+        const method = node.callee.property.name;
+        if (!PATH_METHODS.has(method)) return;
 
-        const pathArg = node.arguments[index];
+        const pathArg = node.arguments[method === 'on' ? 1 : 0];
         if (!pathArg) return;
 
         if (pathArg.type === 'ArrayExpression') {

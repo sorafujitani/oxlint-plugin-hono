@@ -1,17 +1,8 @@
 import type { CreateOnceRule, ESTree, Variable, FixFn } from '@oxlint/plugins';
-import { findVariable, type Identifier } from '../../utils';
-import {
-  getInstanceRoot,
-  isHonoMethodCall,
-  isNewHono,
-  unwrapTypeAssertions,
-} from '../../instances';
-import { getStaticString } from '../../paths';
-
-type Options = {
-  prefixes?: string[];
-  suffixes?: string[];
-};
+import { getStaticString, unwrapTypeAssertions, type Identifier } from '../../analysis/ast';
+import { getInstanceRoot, isHonoMethodCall, isNewHono } from '../../analysis/instances';
+import { findVariable, isReassigned } from '../../analysis/scope';
+import { nameSchema, type NameOptions } from '../../options';
 
 const RESERVED_WORDS = new Set([
   'await',
@@ -108,24 +99,7 @@ export const basepathVariableName: CreateOnceRule = {
         'Enforce that a variable holding a `basePath()` instance is named after its base path',
     },
     fixable: 'code',
-    schema: [
-      {
-        type: 'object',
-        properties: {
-          prefixes: {
-            type: 'array',
-            items: { type: 'string', minLength: 1 },
-            uniqueItems: true,
-          },
-          suffixes: {
-            type: 'array',
-            items: { type: 'string', minLength: 1 },
-            uniqueItems: true,
-          },
-        },
-        additionalProperties: false,
-      },
-    ],
+    schema: nameSchema,
     messages: {
       mismatch: "Variable '{{name}}' should be named '{{expected}}' to match basePath('{{path}}').",
     },
@@ -165,11 +139,7 @@ export const basepathVariableName: CreateOnceRule = {
       ) {
         return false;
       }
-      const declaredId = def.node.id;
-      const reassigned = variable.references.some(
-        (reference) => reference.isWrite() && reference.identifier !== declaredId,
-      );
-      if (reassigned) return false;
+      if (isReassigned(variable, def.node.id)) return false;
 
       seen.add(variable);
       return isHonoInstance(def.node.init, seen);
@@ -242,9 +212,7 @@ export const basepathVariableName: CreateOnceRule = {
 
     return {
       before() {
-        const options = context.options[0] as Options | undefined;
-        prefixes = options?.prefixes ?? [];
-        suffixes = options?.suffixes ?? [];
+        ({ prefixes, suffixes } = context.options[0] as NameOptions);
       },
       VariableDeclarator(node) {
         if (node.id.type !== 'Identifier' || !node.init) return;

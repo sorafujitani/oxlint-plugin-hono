@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import plugin from 'oxlint-plugin-hono';
-import { all, recommended } from 'oxlint-plugin-hono/oxlint';
+import plugin, { all, recommended } from 'oxlint-plugin-hono';
 import { suites } from './cases';
 import { config, lint, runOxlint, workspace } from './oxlint.mjs';
 
