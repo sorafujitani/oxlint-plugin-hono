@@ -1,7 +1,7 @@
 import type { Context, ESTree, VisitorWithHooks } from '@oxlint/plugins';
 import { getStaticString, isMethodCall, unwrapTypeAssertions, withTypeWrappers } from './ast';
 import { isFunctionNode, resolveHandler, type FunctionNode } from './handlers';
-import { findVariable, getConstInitializer, isReassigned } from './scope';
+import { findVariable, getConstInitializer, getSingleDefinition, isReassigned } from './scope';
 
 function called(node: ESTree.Node) {
   const value = withTypeWrappers(node);
@@ -69,20 +69,28 @@ export function onlyCustomResponses(context: Context, call: ESTree.CallExpressio
 }
 
 function getOptions(context: Context, arg: ESTree.Argument) {
-  let value = unwrapTypeAssertions(arg);
+  const value = unwrapTypeAssertions(arg);
   if (value.type === 'Identifier') {
     const variable = findVariable(context.sourceCode.getScope(value), value.name);
     if (!variable || variable.defs.length !== 1) return null;
     const init = getConstInitializer(variable.defs[0]);
     if (!init) return null;
-    value = unwrapTypeAssertions(init);
-    if (value.type !== 'ObjectExpression') return null;
+    const options = unwrapTypeAssertions(init);
+    if (options.type !== 'ObjectExpression') return null;
     if (
       variable.references.some(({ identifier }) => {
         // Hono reads response when creating the factory, before later assignments.
         if (identifier.range[0] >= arg.range[0]) return false;
         const prop = member(identifier, 'response');
-        if (prop?.parent.type === 'AssignmentExpression' && prop.parent.left === prop) return true;
+        if (prop) {
+          let target = withTypeWrappers(prop);
+          if (target.parent?.type === 'ChainExpression') target = withTypeWrappers(target.parent);
+          const operation = target.parent;
+          if (operation?.type === 'AssignmentExpression' && operation.left === target) return true;
+          // Deletion cannot introduce a schema when the default response was already in use.
+          if (operation?.type === 'UnaryExpression' && operation.operator === 'delete')
+            return !hasDefaultResponse(context, options);
+        }
         const parent = withTypeWrappers(identifier).parent;
         return (
           parent &&
@@ -93,8 +101,44 @@ function getOptions(context: Context, arg: ESTree.Argument) {
       })
     )
       return null;
+    return options;
   }
   return value.type === 'ObjectExpression' ? value : null;
+}
+
+function isFalsyResponse(context: Context, node: ESTree.Node) {
+  const value = unwrapTypeAssertions(node);
+  return (
+    (value.type === 'Literal' && !value.value) ||
+    (value.type === 'UnaryExpression' && value.operator === 'void') ||
+    (value.type === 'Identifier' &&
+      value.name === 'undefined' &&
+      !findVariable(context.sourceCode.getScope(value), value.name)?.defs.length)
+  );
+}
+
+export function hasResponseSchema(context: Context, options: ESTree.ObjectExpression | null) {
+  if (!options) return false;
+  // A later spread or computed key can override an earlier response property.
+  for (let i = options.properties.length - 1; i >= 0; i--) {
+    const prop = options.properties[i];
+    if (prop.type === 'SpreadElement') return false;
+    const name = propertyName(prop.key, prop.computed);
+    if (name === null) return false;
+    if (name !== 'response') continue;
+    if (prop.kind !== 'init') return false;
+    let value = unwrapTypeAssertions(prop.value);
+    const seen = new Set<ESTree.Node>();
+    while (value.type === 'Identifier') {
+      if (seen.has(value)) return false;
+      seen.add(value);
+      const init = getConstInitializer(getSingleDefinition(context, value));
+      if (!init) break;
+      value = unwrapTypeAssertions(init);
+    }
+    return !isFalsyResponse(context, value);
+  }
+  return false;
 }
 
 export function hasDefaultResponse(context: Context, options: ESTree.ObjectExpression | null) {
@@ -103,14 +147,7 @@ export function hasDefaultResponse(context: Context, options: ESTree.ObjectExpre
     if (prop.type === 'SpreadElement') return false;
     const name = propertyName(prop.key, prop.computed);
     if (name !== 'response') return name !== null;
-    const value = unwrapTypeAssertions(prop.value);
-    return (
-      (value.type === 'Literal' && !value.value) ||
-      (value.type === 'UnaryExpression' && value.operator === 'void') ||
-      (value.type === 'Identifier' &&
-        value.name === 'undefined' &&
-        !findVariable(context.sourceCode.getScope(value), value.name)?.defs.length)
-    );
+    return isFalsyResponse(context, prop.value);
   });
 }
 
@@ -118,7 +155,8 @@ export function isHandlerContext(context: Context, handler: FunctionNode, node: 
   const receiver = unwrapTypeAssertions(node);
   if (receiver.type !== 'Identifier') return false;
   const [first, second] = handler.params;
-  const param = first?.type === 'Identifier' && first.name === 'this' ? second : first;
+  const arg = first?.type === 'Identifier' && first.name === 'this' ? second : first;
+  const param = arg?.type === 'AssignmentPattern' ? arg.left : arg;
   if (param?.type !== 'Identifier') return false;
   const variable = findVariable(context.sourceCode.getScope(receiver), receiver.name);
   return (
@@ -143,7 +181,15 @@ export function visitHandlerReturns(
     const last = call.arguments.at(-1);
     if (!last) return;
     const handler = resolveHandler(context, last);
-    if (handler && !handler.generator && matches(call, options)) handlers.add(handler);
+    if (!handler || handler.generator || !matches(call, options)) return;
+    if (handler.type === 'FunctionDeclaration' && handler.id) {
+      const variable = findVariable(context.sourceCode.getScope(last), handler.id.name);
+      if (
+        variable?.references.some((ref) => ref.isWrite() && ref.identifier.range[0] < last.range[0])
+      )
+        return;
+    }
+    handlers.add(handler);
   }
 
   function inspect(target: ESTree.Node) {

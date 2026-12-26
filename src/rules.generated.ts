@@ -19,6 +19,7 @@ import { honoInstanceName } from './rules/hono-instance-name';
 import { maxChain } from './rules/max-chain';
 import { maxLinesInHandler } from './rules/max-lines-in-handler';
 import { noUnsafeHandlerHtml } from './rules/no-unsafe-handler-html';
+import { noBypassedResponseValidation } from './rules/no-bypassed-response-validation';
 
 export const rules = {
   'param-name-mismatch': paramNameMismatch,
@@ -41,4 +42,5 @@ export const rules = {
   'max-chain': maxChain,
   'max-lines-in-handler': maxLinesInHandler,
   'no-unsafe-handler-html': noUnsafeHandlerHtml,
+  'no-bypassed-response-validation': noBypassedResponseValidation,
 };

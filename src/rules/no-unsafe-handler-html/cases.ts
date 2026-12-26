@@ -47,6 +47,12 @@ export default {
   ],
   invalid: [
     {
+      code:
+        helper +
+        "const opts = { response: undefined }; delete opts.response; defineHandler(opts)(c => c.req.query('q'));",
+      errors: [error],
+    },
+    {
       code: helper + "defineHandler(function(this: void, ctx) { return ctx.req?.query('q'); });",
       errors: [error],
     },
