@@ -56,7 +56,8 @@ export const noUnsupportedRoutePath: CreateOnceRule = {
   createOnce(context) {
     const reported = new WeakSet<ESTree.Node>();
 
-    function check(call: MethodCall, node: ESTree.Node, path: string) {
+    function check(call: MethodCall, node: ESTree.Node, path = getStaticString(node)) {
+      if (path === null) return;
       let info = getInstanceInfo(context, call.callee.object);
       const fullPath = mergePath(info.prefix ?? '/', path);
       const messageId = unsupportedRoutePathReason(fullPath);
@@ -77,11 +78,6 @@ export const noUnsupportedRoutePath: CreateOnceRule = {
       context.report({ node: source, messageId, data: { path: fullPath } });
     }
 
-    function visit(call: MethodCall, node: ESTree.Node) {
-      const path = getStaticString(node);
-      if (path !== null) check(call, node, path);
-    }
-
     return {
       CallExpression(call) {
         if (!isMethodCall(call)) return;
@@ -97,26 +93,23 @@ export const noUnsupportedRoutePath: CreateOnceRule = {
           if (methods && !expandSpreads(context, methods.elements).length) return;
           const paths = arrayLiteral(context, second);
           const items = paths ? expandSpreads(context, paths.elements) : [second];
-          for (const item of items) visit(call, item);
+          for (const item of items) check(call, item);
           return;
         }
 
-        const path = getStaticString(first);
-        if (path !== null) {
-          if (canBeHandler(context, second)) check(call, first, path);
+        if (!resolveHandler(context, first)) {
+          if (canBeHandler(context, second)) check(call, first);
           return;
         }
-        if (!resolveHandler(context, first)) return;
 
         // use(handler) resets the path to '*'. A verb reuses the current path.
+        if (name === 'use') return check(call, first, '*');
         const receiver = unwrapTypeAssertions(call.callee.object);
-        if (name === 'use') check(call, first, '*');
-        else if (isMethodCall(receiver)) {
-          const previous = receiver.callee.property.name;
-          if (previous === 'basePath') check(call, first, '/');
-          else if (ROUTE_METHODS.has(previous) && receiver.arguments.length === 1) {
-            visit(call, receiver.arguments[0]);
-          }
+        if (!isMethodCall(receiver)) return;
+        const previous = receiver.callee.property.name;
+        if (previous === 'basePath') return check(call, first, '/');
+        if (ROUTE_METHODS.has(previous) && receiver.arguments.length === 1) {
+          check(call, receiver.arguments[0]);
         }
       },
     };
