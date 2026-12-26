@@ -2,6 +2,42 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    `
+      import { defineHandler, composeHandlers } from 'hono/handler';
+      app.get('/users/:id', defineHandler(c => c.text(c.req.param('id'))));
+      const getPost = defineHandler(c => c.text(c.req.param('id')));
+      app.get('/posts/:id', getPost);
+      app.get('/books/:id', composeHandlers(auth, c => c.text(c.req.param('id'))));
+      app.get('/direct/:id', c => c.text(c.req.param('id')));
+    `,
+    `
+      import { defineHandler, composeHandlers } from 'hono/handler';
+      import { external } from './handlers';
+      const validate = c => c.req.param('notContext');
+      const get = defineHandler({ param: validate, query: c => c.req.param('skip') })(
+        c => c.text(c.req.param('id'))
+      );
+      app.get('/users/:id', composeHandlers(validator('param', validate), get, external));
+      app.get('/books/:id', unknownWrapper(validate));
+    `,
+    `
+      import { defineHandler } from 'other';
+      app.get('/users/:id', defineHandler(c => c.req.param('other')));
+      function register(composeHandlers) {
+        app.get('/books/:id', composeHandlers(c => c.req.param('other')));
+      }
+    `,
+    `
+      function get(c) { return c.req.param('wrong'); }
+      get = c => c.req.param('id');
+      app.get('/:id', defineHandler(get));
+    `,
+    `
+      function defineHandler(fn: F): Handler;
+      function defineHandler(fn: G): Handler;
+      function defineHandler(fn) { return ctx => fn(ctx.other); }
+      app.get('/:id', defineHandler(c => c.req.param('other')));
+    `,
     "app.get('/:id{[^{]+}/:org', c => c.req.param('org'));",
     "app.on('GET', ['/items/:id', '/items'], c => c.req.param('id'));",
     "app.on('GET', ['/items/:id', dynamic], c => c.req.param('other'));",
@@ -61,6 +97,83 @@ export default {
     `,
   ],
   invalid: [
+    {
+      code: `
+        import { defineHandler, composeHandlers } from 'hono/handler';
+        app.get('/users/:id', defineHandler(c => c.text(c.req.param('userId'))));
+        const getPost = defineHandler(c => c.text(c.req.param('postId')));
+        app.get('/posts/:id', getPost);
+        app.get('/books/:id', composeHandlers(auth, c => c.text(c.req.param('bookId'))));
+      `,
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'userId', routePath: '/users/:id', expectedParams: 'id' },
+        },
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'postId', routePath: '/posts/:id', expectedParams: 'id' },
+        },
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'bookId', routePath: '/books/:id', expectedParams: 'id' },
+        },
+      ],
+    },
+    {
+      code: `
+        import { defineHandler as define } from 'hono/handler';
+        import * as helpers from 'hono/handler';
+        const get = define({ query: value => value })((ctx, input) => ctx.req.param('id'));
+        const composed = helpers.composeHandlers(auth, get as Handler);
+        app.get('/users/:id', composed);
+        app.get(dynamic, composed);
+        app.basePath('/org/:org').on('GET', '/posts/:post', composed);
+        app.get('/books/:book', get);
+      `,
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: {
+            paramName: 'id',
+            routePath: '/org/:org/posts/:post',
+            expectedParams: 'org, post',
+          },
+        },
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'id', routePath: '/books/:book', expectedParams: 'book' },
+        },
+      ],
+    },
+    {
+      code: `
+        import * as helpers from 'hono/handler';
+        const withQuery = helpers['defineHandler']({ query: value => value });
+        const build = withQuery;
+        type GetUser = { id: string };
+        const GetUser = build(c => c.req.param('userId'));
+        app.get('/users/:id', GetUser);
+      `,
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'userId', routePath: '/users/:id', expectedParams: 'id' },
+        },
+      ],
+    },
+    {
+      code: `
+        app.get('/users/:id', get);
+        function get(c) { return c.text(c.req.param('userId')); }
+      `,
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'userId', routePath: '/users/:id', expectedParams: 'id' },
+        },
+      ],
+    },
     {
       code: "app.on('GET', ['/items/:id','/org/:org'] as const, c => c.req.param('missing'));",
       errors: [

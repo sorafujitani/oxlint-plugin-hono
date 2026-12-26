@@ -2,6 +2,7 @@ import type { ESTree, Context } from '@oxlint/plugins';
 import { isMethodCall, unwrapTypeAssertions, type Identifier } from './ast';
 import { HANDLER_METHODS } from './routes';
 import { getConstInitializer, getSingleDefinition } from './scope';
+import { contextValue, passesContext } from './handler-helpers';
 
 export type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
@@ -69,6 +70,19 @@ export function createHandlerResolver(context: Context) {
   }
 
   return {
+    // Unlike arbitrary wrapper arguments, these functions receive the route context.
+    getContextHandlers(node: ESTree.CallExpression) {
+      const handlers = new Set<FunctionNode>();
+      const pending = new Set<ESTree.Node>(getHandlerArgs(node));
+      for (const arg of pending) {
+        const value = contextValue(context, arg);
+        if (isFunctionNode(value)) handlers.add(value);
+        else if (value.type === 'CallExpression' && passesContext(context, value)) {
+          for (const child of value.arguments) pending.add(child);
+        }
+      }
+      return handlers;
+    },
     getHandlers(node: ESTree.CallExpression): FunctionNode[] {
       const cached = resolved.get(node);
       if (cached) return cached;
