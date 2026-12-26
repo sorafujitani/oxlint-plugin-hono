@@ -50,6 +50,10 @@ export default {
     "app.get('/', c => c.req.query('q'));",
   ],
   invalid: [
+    invalid(
+      helper +
+        "const opts = { response: undefined }; delete opts.response; defineHandler(opts)(c => c.req.query('q'));",
+    ),
     invalid(helper + "defineHandler(function(this: void, ctx) { return ctx.req?.query('q'); });"),
     invalid(helper + "defineHandler(c => c['req']['header']('name'));"),
     invalid(

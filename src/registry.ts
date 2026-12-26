@@ -23,4 +23,5 @@ export const allRules = {
   'max-chain': 'warn',
   'max-lines-in-handler': 'warn',
   'no-unsafe-handler-html': 'warn',
+  'no-bypassed-response-validation': 'warn',
 } as const;

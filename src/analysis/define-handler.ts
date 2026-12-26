@@ -102,9 +102,19 @@ function getOptions(context: Context, arg: ESTree.Argument) {
   for (const { identifier } of variable.references) {
     if (identifier.range[0] >= arg.range[0]) continue;
     const prop = member(identifier, 'response');
-    const target = prop && withTypeWrappers(prop);
-    if (target?.parent?.type === 'AssignmentExpression' && target.parent.left === target)
-      return null;
+    if (prop) {
+      let target = withTypeWrappers(prop);
+      if (target.parent?.type === 'ChainExpression') target = withTypeWrappers(target.parent);
+      const operation = target.parent;
+      if (operation?.type === 'AssignmentExpression' && operation.left === target) return null;
+      // Deleting an already absent schema cannot change the default response.
+      if (
+        operation?.type === 'UnaryExpression' &&
+        operation.operator === 'delete' &&
+        !hasDefaultResponse(context, options)
+      )
+        return null;
+    }
     const ref = withTypeWrappers(identifier);
     const call = ref.parent;
     if (
@@ -118,20 +128,57 @@ function getOptions(context: Context, arg: ESTree.Argument) {
   return options;
 }
 
+function resolveConstant(
+  context: Context,
+  node: ESTree.Node,
+  unwrap: (node: ESTree.Node) => ESTree.Node,
+) {
+  let value = unwrap(node);
+  const seen = new Set<ESTree.Node>();
+  while (value.type === 'Identifier') {
+    if (seen.has(value)) return null;
+    seen.add(value);
+    const init = getConstInitializer(getSingleDefinition(context, value));
+    if (!init) break;
+    value = unwrap(init);
+  }
+  return value;
+}
+
+function isFalsyResponse(context: Context, node: ESTree.Node) {
+  const value = unwrapTypeAssertions(node);
+  return (
+    (value.type === 'Literal' && !value.value) ||
+    (value.type === 'UnaryExpression' && value.operator === 'void') ||
+    (value.type === 'Identifier' &&
+      value.name === 'undefined' &&
+      !findVariable(context.sourceCode.getScope(value), value.name)?.defs.length)
+  );
+}
+
+export function hasResponseSchema(context: Context, options: ESTree.ObjectExpression | null) {
+  if (!options) return false;
+  // A later spread or computed key can override an earlier response property.
+  for (let i = options.properties.length - 1; i >= 0; i--) {
+    const prop = options.properties[i];
+    if (prop.type === 'SpreadElement') return false;
+    const name = propertyName(prop.key, prop.computed);
+    if (name === null) return false;
+    if (name !== 'response') continue;
+    if (prop.kind !== 'init') return false;
+    const value = resolveConstant(context, prop.value, unwrapTypeAssertions);
+    return value !== null && !isFalsyResponse(context, value);
+  }
+  return false;
+}
+
 export function hasDefaultResponse(context: Context, options: ESTree.ObjectExpression | null) {
   if (!options) return true;
   return options.properties.every((prop) => {
     if (prop.type === 'SpreadElement') return false;
     const name = propertyName(prop.key, prop.computed);
     if (name !== 'response') return name !== null;
-    const value = unwrapTypeAssertions(prop.value);
-    return (
-      (value.type === 'Literal' && !value.value) ||
-      (value.type === 'UnaryExpression' && value.operator === 'void') ||
-      (value.type === 'Identifier' &&
-        value.name === 'undefined' &&
-        !findVariable(context.sourceCode.getScope(value), value.name)?.defs.length)
-    );
+    return isFalsyResponse(context, prop.value);
   });
 }
 
@@ -139,7 +186,8 @@ export function isHandlerContext(context: Context, handler: FunctionNode, node: 
   const receiver = unwrapAwaited(node);
   if (receiver.type !== 'Identifier') return false;
   const [first, second] = handler.params;
-  const param = first?.type === 'Identifier' && first.name === 'this' ? second : first;
+  const arg = first?.type === 'Identifier' && first.name === 'this' ? second : first;
+  const param = arg?.type === 'AssignmentPattern' ? arg.left : arg;
   if (param?.type !== 'Identifier') return false;
   const variable = findVariable(context.sourceCode.getScope(receiver), receiver.name);
   return (
@@ -154,15 +202,8 @@ function isHandlerImport(spec: ESTree.ImportDeclarationSpecifier) {
 }
 
 function finalHandler(context: Context, node: ESTree.Node) {
-  let candidate = unwrapAwaited(node);
-  const seen = new Set<ESTree.Node>();
-  while (candidate.type === 'Identifier') {
-    if (seen.has(candidate)) return null;
-    seen.add(candidate);
-    const init = getConstInitializer(getSingleDefinition(context, candidate));
-    if (!init) break;
-    candidate = unwrapAwaited(init);
-  }
+  const candidate = resolveConstant(context, node, unwrapAwaited);
+  if (!candidate) return null;
   const handler = resolveHandler(context, candidate);
   if (!handler || handler.generator) return null;
   if (handler.type === 'FunctionDeclaration' && candidate.type === 'Identifier') {

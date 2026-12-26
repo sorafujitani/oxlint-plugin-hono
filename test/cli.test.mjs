@@ -18,8 +18,8 @@ test('the presets expose the public rule IDs and severities', () => {
     'hono/no-commented-out-route': 'warn',
     'hono/max-path-name-length': 'warn',
   });
-  expect(Object.keys(plugin.rules)).toHaveLength(20);
-  expect(Object.keys(all.rules)).toHaveLength(20);
+  expect(Object.keys(plugin.rules)).toHaveLength(21);
+  expect(Object.keys(all.rules)).toHaveLength(21);
   for (const [id, rule] of Object.entries(plugin.rules)) {
     expect(typeof rule.createOnce).toBe('function');
     const key = 'hono/' + id;
