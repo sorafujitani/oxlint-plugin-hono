@@ -13,12 +13,13 @@ test('the presets expose the public rule IDs and severities', () => {
     'hono/no-duplicate-routes': 'error',
     'hono/no-multiple-next': 'error',
     'hono/no-unused-context-response': 'error',
+    'hono/no-invalid-json-response': 'error',
     'hono/prefer-http-exception': 'warn',
     'hono/no-commented-out-route': 'warn',
     'hono/max-path-name-length': 'warn',
   });
-  expect(Object.keys(plugin.rules)).toHaveLength(18);
-  expect(Object.keys(all.rules)).toHaveLength(18);
+  expect(Object.keys(plugin.rules)).toHaveLength(19);
+  expect(Object.keys(all.rules)).toHaveLength(19);
   for (const [id, rule] of Object.entries(plugin.rules)) {
     expect(typeof rule.createOnce).toBe('function');
     const key = 'hono/' + id;

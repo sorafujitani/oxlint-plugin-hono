@@ -1,13 +1,12 @@
 import type { Context, CreateOnceRule, ESTree, VisitorWithHooks } from '@oxlint/plugins';
 import {
   isMethodCall,
-  isTypeWrapper,
   typeName,
   unwrapTypeAssertions,
   withTypeWrappers,
   type Identifier,
 } from '../../analysis/ast';
-import { isFunctionNode, type FunctionNode } from '../../analysis/handlers';
+import { isDeclaredHandler, isFunctionNode, type FunctionNode } from '../../analysis/handlers';
 import { HANDLER_METHODS } from '../../analysis/routes';
 import { getSingleDefinition } from '../../analysis/scope';
 
@@ -26,28 +25,6 @@ function isHandlerArgument(node: ESTree.Node): boolean {
   return method === 'use' || HANDLER_METHODS.has(method);
 }
 
-function isDeclaredHandler(context: Context, fn: FunctionNode): boolean {
-  let value: ESTree.Node = fn;
-  while (value.parent && isTypeWrapper(value.parent)) {
-    value = value.parent;
-    if (value.type !== 'TSNonNullExpression' && isHandlerType(value.typeAnnotation)) return true;
-  }
-  if (isHandlerArgument(value)) return true;
-
-  const declaration = fn.type === 'FunctionDeclaration' ? fn : value.parent;
-  if (declaration?.type !== 'FunctionDeclaration' && declaration?.type !== 'VariableDeclarator') {
-    return false;
-  }
-  const id = declaration.id;
-  if (id?.type !== 'Identifier') return false;
-  if (isHandlerType(id.typeAnnotation?.typeAnnotation)) return true;
-
-  const variable = context.sourceCode
-    .getDeclaredVariables(declaration)
-    .find((v) => v.name === id.name);
-  return variable?.references.some((ref) => isHandlerArgument(ref.identifier)) ?? false;
-}
-
 function nextParameter(context: Context, fn: FunctionNode): Identifier | null {
   const [first, second] = fn.params;
   if (second?.type !== 'Identifier') return null;
@@ -64,7 +41,7 @@ function nextParameter(context: Context, fn: FunctionNode): Identifier | null {
     if (typeName(first.typeAnnotation?.typeAnnotation) === 'Context') return second;
     if (fn.async && ['c', 'ctx', 'context'].includes(first.name)) return second;
   }
-  return isDeclaredHandler(context, fn) ? second : null;
+  return isDeclaredHandler(context, fn, isHandlerType, isHandlerArgument) ? second : null;
 }
 
 function invocation(fn: FunctionNode): ESTree.CallExpression | null {

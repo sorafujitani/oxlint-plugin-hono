@@ -5,6 +5,7 @@ import { noUnsupportedRoutePath } from './rules/no-unsupported-route-path';
 import { noDuplicateRoutes } from './rules/no-duplicate-routes';
 import { noMultipleNext } from './rules/no-multiple-next';
 import { noUnusedContextResponse } from './rules/no-unused-context-response';
+import { noInvalidJsonResponse } from './rules/no-invalid-json-response';
 import { preferHttpException } from './rules/prefer-http-exception';
 import { noCommentedOutRoute } from './rules/no-commented-out-route';
 import { maxPathNameLength } from './rules/max-path-name-length';
@@ -25,6 +26,7 @@ export const rules = {
   'no-duplicate-routes': noDuplicateRoutes,
   'no-multiple-next': noMultipleNext,
   'no-unused-context-response': noUnusedContextResponse,
+  'no-invalid-json-response': noInvalidJsonResponse,
   'prefer-http-exception': preferHttpException,
   'no-commented-out-route': noCommentedOutRoute,
   'max-path-name-length': maxPathNameLength,
