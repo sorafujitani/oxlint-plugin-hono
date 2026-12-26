@@ -1,6 +1,6 @@
 {
   "name": "oxlint-plugin-hono",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Oxlint plugin for Hono. Catch duplicate routes, invalid path parameters, and middleware mistakes before runtime.",
   "keywords": [
     "hono",

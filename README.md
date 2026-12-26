@@ -26,7 +26,7 @@ To test a version before release, [build the package from source](#build-the-pac
 ### Start with the recommended rules
 
 A preset is a set of rules with a severity level for each rule.
-The `recommended` preset enables a subset of the rules. The `all` preset enables every rule.
+Use `hono.recommended` for the recommended Hono rules. Use `hono.all` to enable all Hono rules.
 
 Select the configuration file for your version of Node.js:
 
@@ -39,10 +39,15 @@ Save this code in the file:
 
 ```ts
 import { defineConfig } from 'oxlint';
-import { recommended } from 'oxlint-plugin-hono';
+import * as hono from 'oxlint-plugin-hono';
 
-export default defineConfig(recommended);
+export default defineConfig({
+  extends: [hono.recommended],
+});
 ```
+
+If you already have an Oxlint configuration, add the `hono` import and include `hono.recommended` in the `extends` array.
+The preset registers the plugin and adds rules with the `hono/` prefix. You do not need a separate `jsPlugins` entry.
 
 The examples below use `oxlint.config.ts` and pnpm. For npm, replace `pnpm exec oxlint` with `npx oxlint`. For `oxlint.config.mjs`, add `--config oxlint.config.mjs` to each Oxlint command.
 
@@ -70,17 +75,16 @@ The examples below use `oxlint.config.ts` and pnpm. For npm, replace `pnpm exec 
 
 ### Change the options in a preset
 
-Use `...all.rules` to keep the rules that you do not change.
-For each rule that you change, put the options object after the severity level.
+Use `rules` to override individual settings. Oxlint keeps the other rules from the preset.
+This example uses `hono.all` and sets options for three rules.
 
 ```ts
 import { defineConfig } from 'oxlint';
-import { all } from 'oxlint-plugin-hono';
+import * as hono from 'oxlint-plugin-hono';
 
 export default defineConfig({
-  ...all,
+  extends: [hono.all],
   rules: {
-    ...all.rules,
     'hono/max-chain': ['warn', { max: 5 }],
     'hono/hono-instance-name': ['warn', { suffixes: ['App'] }],
     'hono/valid-route-path': ['warn', { disallowedWords: ['get'] }],
@@ -166,7 +170,7 @@ Use pnpm 12.30.1 with Node.js 22.18+ (22.x), 24.11+ (24.x) or 26.x.
 4. In your Hono project, install the archive. Use the file name from step 2 in place of the example below.
 
    ```sh
-   pnpm add -D oxlint@1.99.0 ./oxlint-plugin-hono-0.1.1.tgz
+   pnpm add -D oxlint@1.99.0 ./oxlint-plugin-hono-0.1.2.tgz
    ```
 
 ### Development commands
