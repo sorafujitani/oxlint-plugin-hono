@@ -1,24 +1,14 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Hono } from 'hono';
 import { expect, test } from 'vitest';
-import { config, lint, workspace } from './oxlint.mjs';
+import { lintCases } from './generated-cases.mjs';
 
-// Run all inputs in one process. Include the source in failures so each case is reproducible.
 function runCases(rules, cases) {
-  return workspace((cwd) => {
-    config(cwd, { rules });
-    const expected = [];
-    for (const [index, { code, reports }] of cases.entries()) {
-      writeFileSync(join(cwd, `${index}.ts`), code);
-      for (const rule of reports) expected.push(`${code}: ${rule}`);
-    }
-    const actual = lint(cwd, cases.length).map(({ filename, code }) => {
-      const index = Number.parseInt(filename, 10);
-      return `${cases[index].code}: ${code.slice(5, -1)}`;
-    });
-    return { actual: actual.sort(), expected: expected.sort() };
-  });
+  const reports = lintCases(rules, cases);
+  const actual = reports.flatMap((group, i) =>
+    group.map(({ code }) => cases[i].code + ': ' + code.slice(5, -1)),
+  );
+  const expected = cases.flatMap(({ code, reports }) => reports.map((rule) => code + ': ' + rule));
+  return { actual: actual.sort(), expected: expected.sort() };
 }
 
 test('TypeScript wrappers preserve the reports for equivalent expressions', () => {

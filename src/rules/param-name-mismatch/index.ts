@@ -52,13 +52,36 @@ export const paramNameMismatch: CreateOnceRule = {
       return paths;
     }
 
+    function checkRoute(route: MethodCall) {
+      const paths = getRoutePaths(route);
+      if (!paths.length) return;
+      const params = new Set(paths.flatMap(pathParameters));
+      for (const handler of getContextHandlers(route)) {
+        for (const { param, paramName } of reads.get(handler) ?? []) {
+          if (params.has(paramName)) continue;
+          context.report({
+            node: param,
+            messageId: 'paramMismatch',
+            data: {
+              paramName,
+              routePath: paths.join(', '),
+              expectedParams: [...params].join(', ') || '(none)',
+            },
+          });
+        }
+      }
+    }
+
     return {
       before: reset,
       after: reset,
       CallExpression(node) {
         if (!isMethodCall(node)) return;
-        if (HANDLER_METHODS.has(node.callee.property.name)) routes.push(node);
-        if (node.callee.property.name !== 'param') return;
+        const method = node.callee.property.name;
+        if (method !== 'param') {
+          if (HANDLER_METHODS.has(method)) routes.push(node);
+          return;
+        }
         const req = unwrapTypeAssertions(node.callee.object);
         if (
           req.type !== 'MemberExpression' ||
@@ -81,26 +104,7 @@ export const paramNameMismatch: CreateOnceRule = {
         reads.set(handler, entries);
       },
       'Program:exit'() {
-        if (!reads.size) return;
-        for (const route of routes) {
-          const paths = getRoutePaths(route);
-          if (!paths.length) continue;
-          const params = new Set(paths.flatMap(pathParameters));
-          for (const handler of getContextHandlers(route)) {
-            for (const { param, paramName } of reads.get(handler) ?? []) {
-              if (params.has(paramName)) continue;
-              context.report({
-                node: param,
-                messageId: 'paramMismatch',
-                data: {
-                  paramName,
-                  routePath: paths.join(', '),
-                  expectedParams: [...params].join(', ') || '(none)',
-                },
-              });
-            }
-          }
-        }
+        if (reads.size) routes.forEach(checkRoute);
       },
     };
   },

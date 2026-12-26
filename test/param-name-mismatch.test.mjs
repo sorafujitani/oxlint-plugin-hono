@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'vitest';
-import { checkCases } from './generated-cases.mjs';
-import { config, lint, workspace } from './oxlint.mjs';
+import { checkCases, leanOutput, lintCases } from './generated-cases.mjs';
 
 const rule = 'param-name-mismatch';
 const imports = "import { defineHandler, composeHandlers } from 'hono/handler';";
@@ -84,42 +80,22 @@ test('every pair of registrations reports exactly the offending reads for each p
     })),
   );
 
-  // Set HONO_LEAN to the Lean executable to cross-check the same cases with #eval.
-  const vectors =
-    process.env.HONO_LEAN &&
-    JSON.parse(
-      execFileSync(process.env.HONO_LEAN, ['test/lean/param-name-mismatch.lean'], {
-        encoding: 'utf8',
-      })
-        .split('\n')
-        .find((line) => line.startsWith('vectors='))
-        .slice('vectors='.length),
-    );
+  const vectors = process.env.HONO_LEAN && JSON.parse(leanOutput(rule).match(/^vectors=(.+)$/m)[1]);
   if (vectors) assert.equal(vectors.length, cases.length);
-
-  workspace((cwd) => {
-    config(cwd, { rules: { ['hono/' + rule]: 'error' } });
-    const actual = cases.map(() => []);
-    for (const [i, { code }] of cases.entries()) writeFileSync(join(cwd, i + '.ts'), code);
-    for (const { filename, message, labels } of lint(cwd, cases.length)) {
-      actual[Number.parseInt(filename, 10)].push(`${labels[0].span.offset} ${message}`);
+  const results = lintCases({ ['hono/' + rule]: 'error' }, cases);
+  for (const [i, { code, reports }] of cases.entries()) {
+    if (vectors) {
+      const expected = reports.flatMap((group, route) => group.map((r) => [route, r.id, r.index]));
+      assert.deepEqual(vectors[i], expected, `Lean mismatch at case ${i}\n${code}`);
     }
-    for (const [i, { code, reports }] of cases.entries()) {
-      if (vectors) {
-        const expected = reports.flatMap((group, route) =>
-          group.map((r) => [route, r.id, r.index]),
-        );
-        assert.deepEqual(vectors[i], expected, `Lean mismatch at case ${i}\n${code}`);
-      }
-      const expected = reports
-        .flat()
-        .map((r) => r.label)
-        .sort();
-      assert.deepEqual(
-        actual[i].sort(),
-        expected,
-        `Diagnostic mismatch for ${rule} at case ${i}\n${code}\nExpected ${JSON.stringify(expected)}, got ${JSON.stringify(actual[i])}`,
-      );
-    }
-  });
+    const expected = reports
+      .flat()
+      .map((r) => r.label)
+      .sort();
+    assert.deepEqual(
+      results[i].map(({ message, labels }) => labels[0].span.offset + ' ' + message).sort(),
+      expected,
+      `Diagnostic mismatch for ${rule} at case ${i}\n${code}`,
+    );
+  }
 });

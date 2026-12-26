@@ -3,8 +3,8 @@ const handlers = 'src/analysis/handlers.ts';
 const helpers = 'src/analysis/handler-helpers.ts';
 
 export default [
-  [rule, 'for (const route of routes)', 'for (const route of routes.slice(0, 1))'],
-  [rule, 'if (!paths.length) continue;', 'if (!paths.length) return;'],
+  [rule, 'routes.forEach(checkRoute)', 'routes.slice(0, 1).forEach(checkRoute)'],
+  [rule, 'if (!paths.length) return;', ''],
   [rule, 'paths.flatMap(pathParameters)', 'pathParameters(paths[0])'],
   [rule, 'if (path === null) return [];', 'if (path === null) continue;'],
   [rule, 'mergePath(prefix, path)', 'path'],
