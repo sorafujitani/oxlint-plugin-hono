@@ -2,6 +2,8 @@ const rule = 'src/rules/no-unsafe-handler-html/index.ts';
 const analysis = 'src/analysis/define-handler.ts';
 
 export default [
+  [analysis, 'ref.from.variableScope !== scope.variableScope', 'false'],
+  [analysis, 'candidate = unwrapAwaited(init)', 'candidate = unwrapTypeAssertions(init)'],
   [rule, "['query', 'param', 'header']", "['query', 'param']"],
   [rule, 'if (!getStaticString(name)) return;', 'if (getStaticString(name) === null) return;'],
   [rule, 'if (!isHandlerContext(context, handler, req.object)) return;', ''],
