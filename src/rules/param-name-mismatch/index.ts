@@ -1,14 +1,17 @@
-import type { CreateOnceRule } from '@oxlint/plugins';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { mergePath } from 'hono/utils/url';
 import {
   argumentItems,
   getStaticString,
-  type Identifier,
+  type MethodCall,
   isMethodCall,
   unwrapTypeAssertions,
-  withTypeWrappers,
 } from '../../analysis/ast';
-import { getContextFunction } from '../../analysis/handlers';
+import {
+  createHandlerResolver,
+  type FunctionNode,
+  getContextFunction,
+} from '../../analysis/handlers';
 import { getInstanceInfo } from '../../analysis/instances';
 import { pathParameters } from '../../analysis/paths';
 import { getPathArgument, HANDLER_METHODS } from '../../analysis/routes';
@@ -27,12 +30,16 @@ export const paramNameMismatch: CreateOnceRule = {
   },
 
   createOnce(context) {
-    function getRoutePaths(receiver: Identifier): string[] {
-      const handler = getContextFunction(context, receiver);
-      const route = handler && withTypeWrappers(handler).parent;
-      if (!route || !isMethodCall(route)) return [];
-      if (!HANDLER_METHODS.has(route.callee.property.name)) return [];
+    const { getContextHandlers } = createHandlerResolver(context);
+    const routes: MethodCall[] = [];
+    const reads = new Map<FunctionNode, { param: ESTree.Argument; paramName: string }[]>();
 
+    function reset() {
+      routes.length = 0;
+      reads.clear();
+    }
+
+    function getRoutePaths(route: MethodCall): string[] {
       // Any unknown path could declare the requested name.
       const { prefix } = getInstanceInfo(context, route.callee.object);
       if (prefix === null) return [];
@@ -46,8 +53,12 @@ export const paramNameMismatch: CreateOnceRule = {
     }
 
     return {
+      before: reset,
+      after: reset,
       CallExpression(node) {
-        if (!isMethodCall(node) || node.callee.property.name !== 'param') return;
+        if (!isMethodCall(node)) return;
+        if (HANDLER_METHODS.has(node.callee.property.name)) routes.push(node);
+        if (node.callee.property.name !== 'param') return;
         const req = unwrapTypeAssertions(node.callee.object);
         if (
           req.type !== 'MemberExpression' ||
@@ -63,20 +74,33 @@ export const paramNameMismatch: CreateOnceRule = {
 
         const receiver = unwrapTypeAssertions(req.object);
         if (receiver.type !== 'Identifier') return;
-        const paths = getRoutePaths(receiver);
-        if (!paths.length) return;
-
-        const params = new Set(paths.flatMap(pathParameters));
-        if (params.has(paramName)) return;
-        context.report({
-          node: param,
-          messageId: 'paramMismatch',
-          data: {
-            paramName,
-            routePath: paths.join(', '),
-            expectedParams: [...params].join(', ') || '(none)',
-          },
-        });
+        const handler = getContextFunction(context, receiver);
+        if (!handler) return;
+        const entries = reads.get(handler) ?? [];
+        entries.push({ param, paramName });
+        reads.set(handler, entries);
+      },
+      'Program:exit'() {
+        if (!reads.size) return;
+        for (const route of routes) {
+          const paths = getRoutePaths(route);
+          if (!paths.length) continue;
+          const params = new Set(paths.flatMap(pathParameters));
+          for (const handler of getContextHandlers(route)) {
+            for (const { param, paramName } of reads.get(handler) ?? []) {
+              if (params.has(paramName)) continue;
+              context.report({
+                node: param,
+                messageId: 'paramMismatch',
+                data: {
+                  paramName,
+                  routePath: paths.join(', '),
+                  expectedParams: [...params].join(', ') || '(none)',
+                },
+              });
+            }
+          }
+        }
       },
     };
   },
