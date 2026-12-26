@@ -2,35 +2,24 @@
 
 This plugin checks Hono applications with Oxlint. It finds duplicate routes, incorrect path parameters, unused responses and repeated calls to `next()`.
 
-## Install the plugin from source
+## Install the plugin
 
-The plugin uses ES modules. Use pnpm 12.30.1 to build the package. For a new setup, use Node.js 24.11 or later in the 24.x series.
-
-| Task              | Node.js version                                                               |
-| ----------------- | ----------------------------------------------------------------------------- |
-| Build the package | 22.18 or later in the 22.x series, 24.11 or later in the 24.x series, or 26.x |
-| Run the plugin    | 22.13.0 or later                                                              |
-
-1. In the plugin repository, install the dependencies:
-
-   ```sh
-   pnpm install --frozen-lockfile
-   ```
-
-2. Build the package archive:
-
-   ```sh
-   pnpm pack
-   ```
-
-3. Copy `oxlint-plugin-hono-0.1.0.tgz` to the root of your Hono project.
-4. In your Hono project, install Oxlint and the plugin:
-
-   ```sh
-   pnpm add -D oxlint@1.99.0 ./oxlint-plugin-hono-0.1.0.tgz
-   ```
-
+Use Node.js 22.13.0 or later. The plugin uses ES modules.
 Oxlint's JavaScript plugin API is experimental. This project tests the plugin with Oxlint 1.99.0.
+
+To install a published version from the npm registry, run this command in your Hono project:
+
+```sh
+pnpm add -D oxlint@1.99.0 oxlint-plugin-hono
+```
+
+If you use npm, run this command instead:
+
+```sh
+npm install --save-dev oxlint@1.99.0 oxlint-plugin-hono
+```
+
+To test a version before release, [build the package from source](#build-the-package-from-source).
 
 ## Configure Oxlint
 
@@ -55,7 +44,7 @@ import { recommended } from 'oxlint-plugin-hono';
 export default defineConfig(recommended);
 ```
 
-The examples below use `oxlint.config.ts`. For `oxlint.config.mjs`, add `--config oxlint.config.mjs` to each Oxlint command.
+The examples below use `oxlint.config.ts` and pnpm. For npm, replace `pnpm exec oxlint` with `npx oxlint`. For `oxlint.config.mjs`, add `--config oxlint.config.mjs` to each Oxlint command.
 
 ### Check the installation
 
@@ -118,25 +107,25 @@ The `all` preset enables 17 rules. The `recommended` preset enables 8 of these r
 
 Select a rule name to see valid and invalid examples. Use the `hono/` prefix in your configuration, for example, `hono/max-chain`.
 
-| Rule                                                                            | Severity | In `recommended` |
-| ------------------------------------------------------------------------------- | -------- | ---------------- |
-| [param-name-mismatch](./src/rules/param-name-mismatch/cases.ts)                 | error    | Yes              |
-| [no-duplicate-path-params](./src/rules/no-duplicate-path-params/cases.ts)       | error    | Yes              |
-| [no-duplicate-routes](./src/rules/no-duplicate-routes/cases.ts)                 | error    | Yes              |
-| [no-multiple-next](./src/rules/no-multiple-next/cases.ts)                       | error    | Yes              |
-| [no-unused-context-response](./src/rules/no-unused-context-response/cases.ts)   | error    | Yes              |
-| [prefer-http-exception](./src/rules/prefer-http-exception/cases.ts)             | warn     | Yes              |
-| [no-commented-out-route](./src/rules/no-commented-out-route/cases.ts)           | warn     | Yes              |
-| [max-path-name-length](./src/rules/max-path-name-length/cases.ts)               | warn     | Yes              |
-| [route-grouping](./src/rules/route-grouping/cases.ts)                           | warn     | No               |
-| [no-process-env](./src/rules/no-process-env/cases.ts)                           | warn     | No               |
-| [global-middleware-placement](./src/rules/global-middleware-placement/cases.ts) | warn     | No               |
-| [max-return](./src/rules/max-return/cases.ts)                                   | warn     | No               |
-| [valid-route-path](./src/rules/valid-route-path/cases.ts)                       | warn     | No               |
-| [basepath-variable-name](./src/rules/basepath-variable-name/cases.ts)           | warn     | No               |
-| [hono-instance-name](./src/rules/hono-instance-name/cases.ts)                   | warn     | No               |
-| [max-chain](./src/rules/max-chain/cases.ts)                                     | warn     | No               |
-| [max-lines-in-handler](./src/rules/max-lines-in-handler/cases.ts)               | warn     | No               |
+| Rule                                                                                                                                       | Severity | In `recommended` |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------- |
+| [param-name-mismatch](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/param-name-mismatch/cases.ts)                 | error    | Yes              |
+| [no-duplicate-path-params](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-path-params/cases.ts)       | error    | Yes              |
+| [no-duplicate-routes](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-routes/cases.ts)                 | error    | Yes              |
+| [no-multiple-next](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-multiple-next/cases.ts)                       | error    | Yes              |
+| [no-unused-context-response](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-unused-context-response/cases.ts)   | error    | Yes              |
+| [prefer-http-exception](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/prefer-http-exception/cases.ts)             | warn     | Yes              |
+| [no-commented-out-route](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-commented-out-route/cases.ts)           | warn     | Yes              |
+| [max-path-name-length](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-path-name-length/cases.ts)               | warn     | Yes              |
+| [route-grouping](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/route-grouping/cases.ts)                           | warn     | No               |
+| [no-process-env](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-process-env/cases.ts)                           | warn     | No               |
+| [global-middleware-placement](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/global-middleware-placement/cases.ts) | warn     | No               |
+| [max-return](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-return/cases.ts)                                   | warn     | No               |
+| [valid-route-path](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/valid-route-path/cases.ts)                       | warn     | No               |
+| [basepath-variable-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/basepath-variable-name/cases.ts)           | warn     | No               |
+| [hono-instance-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/hono-instance-name/cases.ts)                   | warn     | No               |
+| [max-chain](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-chain/cases.ts)                                     | warn     | No               |
+| [max-lines-in-handler](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-lines-in-handler/cases.ts)               | warn     | No               |
 
 <!-- rules:end -->
 
@@ -167,17 +156,33 @@ Other active Oxlint rules can also change files. Review the changes before you c
 
 ## Development
 
+### Build the package from source
+
+Use pnpm 12.30.1 with Node.js 22.18+ (22.x), 24.11+ (24.x) or 26.x.
+
+1. In the plugin repository, run `pnpm install --frozen-lockfile`.
+2. Run `pnpm pack` to build the archive.
+3. Copy the archive to your Hono project.
+4. In your Hono project, install the archive. Use the file name from step 2 in place of the example below.
+
+   ```sh
+   pnpm add -D oxlint@1.99.0 ./oxlint-plugin-hono-0.1.1.tgz
+   ```
+
+### Development commands
+
 Run these commands in the plugin repository.
 
-| Command           | Purpose                                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm check`      | Check generated files, formatting, lint results and types. Build the package and run the tests. |
-| `pnpm generate`   | Update the rule imports and the rule table in this file.                                        |
-| `pnpm fmt`        | Format files with Oxfmt.                                                                        |
-| `pnpm lint`       | Check the source code with Oxlint.                                                              |
-| `pnpm typecheck`  | Check types with tsrs.                                                                          |
-| `pnpm test`       | Build the package with tsdown and run all tests with Vitest.                                    |
-| `pnpm test:watch` | Run the rule tests again after each change. This command does not build the package.            |
-| `pnpm bench`      | Measure the time that Oxlint takes to check the test files.                                     |
+| Command              | Purpose                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm check`         | Check generated files, formatting, lint results and types. Build the package and run the tests. |
+| `pnpm release:check` | Run all checks and preview the npm package without publishing it.                               |
+| `pnpm generate`      | Update the rule imports and the rule table in this file.                                        |
+| `pnpm fmt`           | Format files with Oxfmt.                                                                        |
+| `pnpm lint`          | Check the source code with Oxlint.                                                              |
+| `pnpm typecheck`     | Check types with tsrs.                                                                          |
+| `pnpm test`          | Build the package with tsdown and run all tests with Vitest.                                    |
+| `pnpm test:watch`    | Run the rule tests again after each change. This command does not build the package.            |
+| `pnpm bench`         | Measure the time that Oxlint takes to check the test files.                                     |
 
-See [Plugin design](./DESIGN.md) for instructions to add a rule and test a change.
+See [Plugin design](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/DESIGN.md) for instructions to add a rule and test a change.

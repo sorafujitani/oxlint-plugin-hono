@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { format } from 'oxfmt';
+import pkg from '../package.json' with { type: 'json' };
 import { allRules, recommendedRules } from '../src/registry.ts';
 
 function update(path, content) {
@@ -11,6 +12,7 @@ function update(path, content) {
   }
 }
 
+const [repository] = pkg.homepage.split('#');
 const imports = [];
 const rules = [];
 const rows = [];
@@ -19,7 +21,9 @@ for (const [id, level] of Object.entries(allRules)) {
   imports.push(`import { ${name} } from './rules/${id}';`);
   rules.push(`  '${id}': ${name},`);
   const recommended = Object.hasOwn(recommendedRules, id) ? 'Yes' : 'No';
-  rows.push(`| [${id}](./src/rules/${id}/cases.ts) | ${level} | ${recommended} |`);
+  rows.push(
+    `| [${id}](${repository}/blob/main/src/rules/${id}/cases.ts) | ${level} | ${recommended} |`,
+  );
 }
 
 const source = `// Generated from src/registry.ts by pnpm generate.

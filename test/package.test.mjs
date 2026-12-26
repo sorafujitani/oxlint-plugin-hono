@@ -14,14 +14,15 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
         encoding: 'utf8',
       }),
     );
-    const outputs = pack.files.map(({ path }) => path).filter((path) => path.startsWith('dist/'));
-    assert.deepEqual(outputs.sort(), ['dist/index.d.mts', 'dist/index.mjs']);
-    for (const name of ['LICENSE', 'NOTICE', 'README.md']) {
-      assert.ok(
-        pack.files.some((file) => file.path === name),
-        name,
-      );
-    }
+    assert.deepEqual(pack.files.map(({ path }) => path).sort(), [
+      'DESIGN.md',
+      'LICENSE',
+      'NOTICE',
+      'README.md',
+      'dist/index.d.mts',
+      'dist/index.mjs',
+      'package.json',
+    ]);
     const { dependencies, devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
     // Stop Node from resolving undeclared imports from the checkout.
     for (const name of Object.keys({ ...dependencies, ...devDependencies })) {

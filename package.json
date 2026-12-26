@@ -1,11 +1,26 @@
 {
   "name": "oxlint-plugin-hono",
-  "version": "0.1.0",
-  "description": "Oxlint rules and presets for Hono applications",
+  "version": "0.1.1",
+  "description": "Oxlint plugin for Hono. Catch duplicate routes, invalid path parameters, and middleware mistakes before runtime.",
+  "keywords": [
+    "hono",
+    "lint",
+    "oxlint",
+    "oxlint-plugin",
+    "typescript"
+  ],
+  "homepage": "https://github.com/sorafujitani/oxlint-plugin-hono#readme",
+  "bugs": {
+    "url": "https://github.com/sorafujitani/oxlint-plugin-hono/issues"
+  },
   "license": "MIT",
-  "repository": "github:sorafujitani/oxlint-plugin-hono",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sorafujitani/oxlint-plugin-hono.git"
+  },
   "files": [
-    "dist",
+    "dist/index.mjs",
+    "dist/index.d.mts",
     "DESIGN.md",
     "NOTICE"
   ],
@@ -13,6 +28,10 @@
   "exports": {
     "types": "./dist/index.d.mts",
     "import": "./dist/index.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "build": "tsdown",
@@ -25,6 +44,7 @@
     "fmt:check": "oxfmt --check",
     "check": "pnpm generate --check && pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test",
     "bench": "pnpm build && node test/bench.mjs",
+    "release:check": "pnpm check && npm publish --dry-run --ignore-scripts",
     "prepack": "pnpm build"
   },
   "dependencies": {
