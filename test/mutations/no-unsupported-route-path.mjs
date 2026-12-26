@@ -16,5 +16,5 @@ export default [
   ],
   [paths, 'afterWildcard = segment.endsWith', 'afterWildcard ||= segment.endsWith'],
   [rule, "mergePath(info.prefix ?? '/', path)", 'path'],
-  [rule, 'for (const item of items) visit(call, item);', 'if (items[0]) visit(call, items[0]);'],
+  [rule, 'for (const item of items) check(call, item);', 'if (items[0]) check(call, items[0]);'],
 ];
