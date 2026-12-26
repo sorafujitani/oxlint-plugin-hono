@@ -69,3 +69,14 @@ export function getStaticString(value: ESTree.Node | null | undefined): string |
   }
   return null;
 }
+
+// Optional chains may have TypeScript assertions inside or outside the chain.
+export function unwrapChain(node: ESTree.Node): ESTree.Node {
+  let value = unwrapTypeAssertions(node);
+  while (value.type === 'ChainExpression') value = unwrapTypeAssertions(value.expression);
+  return value;
+}
+
+export function propertyName(key: ESTree.Node, computed: boolean) {
+  return !computed && key.type === 'Identifier' ? key.name : getStaticString(key);
+}

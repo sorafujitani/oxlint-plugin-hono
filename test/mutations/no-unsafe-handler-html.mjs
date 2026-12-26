@@ -3,7 +3,11 @@ const analysis = 'src/analysis/define-handler.ts';
 
 export default [
   [analysis, 'ref.from.variableScope !== scope.variableScope', 'false'],
-  [analysis, 'candidate = unwrapAwaited(init)', 'candidate = unwrapTypeAssertions(init)'],
+  [
+    analysis,
+    'resolveConstant(context, node, unwrapAwaited)',
+    'resolveConstant(context, node, unwrapTypeAssertions)',
+  ],
   [rule, "['query', 'param', 'header']", "['query', 'param']"],
   [rule, 'if (!getStaticString(name)) return;', 'if (getStaticString(name) === null) return;'],
   [rule, 'if (!isHandlerContext(context, handler, req.object)) return;', ''],
@@ -13,10 +17,10 @@ export default [
   [analysis, "value.name === 'undefined'", "value.name === 'null'"],
   [analysis, 'call.arguments.at(-1)', 'call.arguments.at(0)'],
   [analysis, "stmt.source.value !== 'hono/handler' ||", ''],
-  [analysis, 'unwrapTypeAssertions(value.expression)', 'value.expression'],
+  ['src/analysis/ast.ts', 'unwrapTypeAssertions(value.expression)', 'value.expression'],
   [analysis, "while (result.type === 'AwaitExpression')", "if (result.type === 'AwaitExpression')"],
   [analysis, 'let target = withTypeWrappers(prop)', 'let target = prop'],
   [analysis, "name.parent?.type !== 'TSTypeQuery'", "ref.identifier.parent.type !== 'TSTypeQuery'"],
   [analysis, 'withChain(current)', 'withTypeWrappers(current)'],
-  [rule, 'unwrapChain(value.callee)', 'value.callee'],
+  [analysis, 'unwrapChain(value.callee)', 'value.callee'],
 ];

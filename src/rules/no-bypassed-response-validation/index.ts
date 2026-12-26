@@ -1,10 +1,9 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
+import { propertyName } from '../../analysis/ast';
 import {
   hasResponseSchema,
   isHandlerContext,
-  propertyName,
-  unwrapChain,
-  visitHandlerReturns,
+  visitReturnedMethods,
 } from '../../analysis/define-handler';
 
 export const noBypassedResponseValidation: CreateOnceRule = {
@@ -21,17 +20,11 @@ export const noBypassedResponseValidation: CreateOnceRule = {
   },
 
   createOnce(context) {
-    return visitHandlerReturns(
+    return visitReturnedMethods(
       context,
       (_, options) => hasResponseSchema(context, options),
-      (value, handler) => {
-        if (value.type !== 'CallExpression') return;
-        const callee = unwrapChain(value.callee);
-        if (
-          callee.type !== 'MemberExpression' ||
-          propertyName(callee.property, callee.computed) !== 'json'
-        )
-          return;
+      (value, callee, handler) => {
+        if (propertyName(callee.property, callee.computed) !== 'json') return;
         if (!isHandlerContext(context, handler, callee.object)) return;
         context.report({ node: value, messageId: 'bypassedResponseValidation' });
       },

@@ -3,6 +3,10 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 const helper = "import { defineHandler } from 'hono/handler';\n";
 const error = { messageId: 'unsafeHandlerHtml' };
 
+function invalid(code: string) {
+  return { code, errors: [error] };
+}
+
 export default {
   valid: [
     helper +
@@ -46,81 +50,48 @@ export default {
     "app.get('/', c => c.req.query('q'));",
   ],
   invalid: [
-    {
-      code:
-        helper +
+    invalid(
+      helper +
         "const opts = { response: undefined }; delete opts.response; defineHandler(opts)(c => c.req.query('q'));",
-      errors: [error],
-    },
-    {
-      code: helper + "defineHandler(function(this: void, ctx) { return ctx.req?.query('q'); });",
-      errors: [error],
-    },
-    {
-      code: helper + "defineHandler(c => c['req']['header']('name'));",
-      errors: [error],
-    },
-    {
-      code:
-        helper +
+    ),
+    invalid(helper + "defineHandler(function(this: void, ctx) { return ctx.req?.query('q'); });"),
+    invalid(helper + "defineHandler(c => c['req']['header']('name'));"),
+    invalid(
+      helper +
         "const make = defineHandler({query: v => v}); app.get('/', make(c => c.req.query('q')));",
-      errors: [error],
-    },
-    {
-      code: helper + "const make = defineHandler; make(c => c.req.param('id'));",
-      errors: [error],
-    },
-    {
-      code:
-        helper +
+    ),
+    invalid(helper + "const make = defineHandler; make(c => c.req.param('id'));"),
+    invalid(
+      helper +
         "const opts = {}; defineHandler(opts)(c => c.req.query('q')); opts.response = schema;",
-      errors: [error],
-    },
-    {
-      code: helper + "defineHandler({response: void 0})(c => c.req.header('name'));",
-      errors: [error],
-    },
-    {
-      code: helper + "defineHandler({ response: undefined })(c => c.req.query('q'));",
-      errors: [error],
-    },
-    {
-      code:
-        helper +
+    ),
+    invalid(helper + "defineHandler({response: void 0})(c => c.req.header('name'));"),
+    invalid(helper + "defineHandler({ response: undefined })(c => c.req.query('q'));"),
+    invalid(
+      helper +
         "app.get('/search', (c, next) => defineHandler(ctx => ctx.req.query('q'))(c, next));",
-      errors: [error],
-    },
-    {
-      code: helper + "const name = 'q'; defineHandler(c => c.req.query(name));",
-      errors: [error],
-    },
+    ),
+    invalid(helper + "const name = 'q'; defineHandler(c => c.req.query(name));"),
     {
       code: helper + "app.get('/search', defineHandler((c) => c.req.query('q')));",
       errors: [{ ...error, line: 2, column: 40, endColumn: 56 }],
     },
-    {
-      code: helper + "defineHandler(auth, function(ctx) { return ctx.req.param('id'); });",
-      errors: [error],
-    },
+    invalid(helper + "defineHandler(auth, function(ctx) { return ctx.req.param('id'); });"),
     {
       code:
         helper +
         "defineHandler({query: schema})(auth, async c => { if (ok) return c.req.header('name')!; return await c.req.query('q'); });",
       errors: [error, error],
     },
-    {
-      code: "import { defineHandler as make } from 'hono/handler'; const read = c => c.req.query('q'); make(read);",
-      errors: [error],
-    },
-    {
-      code: "import * as h from 'hono/handler'; h.defineHandler(read); function read(c) { return c.req.header('name') as string; }",
-      errors: [error],
-    },
-    {
-      code:
-        helper +
+    invalid(
+      "import { defineHandler as make } from 'hono/handler'; const read = c => c.req.query('q'); make(read);",
+    ),
+    invalid(
+      "import * as h from 'hono/handler'; h.defineHandler(read); function read(c) { return c.req.header('name') as string; }",
+    ),
+    invalid(
+      helper +
         "const h = defineHandler(c => c.req.query('q')); app.get('/', h.respondWith(toText)); app.get('/default', h);",
-      errors: [error],
-    },
+    ),
   ],
 } satisfies RuleTester.TestCases;

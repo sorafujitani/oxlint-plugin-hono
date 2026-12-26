@@ -4,7 +4,7 @@ export default [
   [file, 'const arg = node.arguments[0];', 'const arg = node.arguments.at(-1);'],
   [file, "value.operator === 'void'", "value.operator === 'typeof'"],
   [file, "case 'ArrowFunctionExpression':", "case 'ArrowFunctionExpression': return false;"],
-  [file, 'const value = unwrapTypeAssertions(node);', 'const value = node;'],
+  [file, 'const value = unwrapChain(node);', 'const value = node;'],
   [file, 'reference.resolved.defs.every(isTypeOnly)', 'true'],
   [file, 'reference.resolved.defs.every(isTypeOnly)', 'reference.resolved.defs.length === 0'],
   [file, "if (method !== 'json') return;", ''],

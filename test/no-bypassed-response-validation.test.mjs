@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { Hono } from 'hono';
 import { defineHandler } from 'hono/handler';
 import { expect, test } from 'vitest';
-import { checkCases } from './generated-cases.mjs';
+import { checkCases, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-bypassed-response-validation';
 const helper = "import { defineHandler } from 'hono/handler';\n";
@@ -45,12 +44,8 @@ test('only the final handler can bypass a guaranteed response schema', () => {
 
   expect(cases).toHaveLength((1 + 4 + 16 + 64) * 5 * 3);
 
-  // Set HONO_LEAN to compare the model's #eval vector with the same inputs sent to Oxlint.
   if (process.env.HONO_LEAN) {
-    const output = execFileSync(process.env.HONO_LEAN, [`test/lean/${rule}.lean`], {
-      encoding: 'utf8',
-    });
-    const vector = output.match(/^reports=([01]+)$/m)?.[1];
+    const vector = leanOutput(rule).match(/^reports=([01]+)$/m)?.[1];
     assert.equal(vector?.length, cases.length);
     cases.forEach(({ count, code }, i) => assert.equal(Number(vector[i]), count, code));
   }

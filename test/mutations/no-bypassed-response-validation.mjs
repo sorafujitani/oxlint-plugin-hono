@@ -22,7 +22,7 @@ export default [
     "while (value.type === 'Identifier' && seen.size === 0)",
   ],
   [analysis, "while (result.type === 'AwaitExpression')", "if (result.type === 'AwaitExpression')"],
-  [rule, 'unwrapChain(value.callee)', 'value.callee'],
+  [analysis, 'unwrapChain(value.callee)', 'value.callee'],
   [
     analysis,
     'if (owner && handlers.has(owner)) visit(node.argument, owner);',

@@ -1,7 +1,12 @@
 import type { RuleTester } from 'oxlint/plugins-dev';
 
+function invalid(code: string) {
+  return { code, errors: [{ messageId: 'invalidJsonResponse' }] };
+}
+
 export default {
   valid: [
+    "app.get('/', c => (other?.json!)(undefined));",
     "app.get('/', c => c.json(null));",
     "app.get('/', c => c.json({ name: undefined }));",
     'const cache = new Map(); const parse = res => res.json(undefined); cache.get(parse);',
@@ -35,14 +40,9 @@ export default {
     "app.get('/', c => c.json(other.Symbol()));",
   ],
   invalid: [
-    {
-      code: 'const send: Handler = c => c.json(undefined);',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'const handle: ErrorHandler = (err, c) => c.json(undefined);',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
+    invalid("app.get('/', c => (c?.json!)(undefined));"),
+    invalid('const send: Handler = c => c.json(undefined);'),
+    invalid('const handle: ErrorHandler = (err, c) => c.json(undefined);'),
     {
       code: "app.get('/', c => c.json(undefined));",
       errors: [
@@ -59,81 +59,24 @@ export default {
       code: "app.get('/', ctx => ctx.json(void 0, 200));",
       errors: [{ messageId: 'invalidJsonResponse', data: { name: 'ctx' } }],
     },
-    {
-      code: "app.on('GET', '/', c => c.json(function () {}));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "app.post('/', c => c.json(() => 'ok'));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "app.get('/', c => c.json(Symbol()));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "const h = c => (c as Context).json((Symbol('x') as unknown)!); app.get('/', h);",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'function h(c: Context) { return c.json(undefined as any); }',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'app.use(async (c, next) => { await next(); return c.json(void log()); });',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "app.get('/', c => c.json(Symbol?.()));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "import type { Symbol } from './types'; app.get('/', c => c.json(Symbol()));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "type Symbol = string; app.get('/', c => c.json(Symbol()));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "interface Symbol {} app.get('/', c => c.json(Symbol()));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "function register<Symbol>() { app.get('/', c => c.json(Symbol())); }",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "import type { Context as C } from 'hono'; app.get('/', (c: C) => c.json(undefined));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'app.notFound(c => c.json(undefined));',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'app.onError((err, c) => c.json(undefined));',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "const h = c => c.json!(undefined); app.get('/', h as Handler);",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "new Hono().query('/', c => c['json'](undefined));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'const app = new Hono(); app.get(c => c.json(undefined));',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: "app.get('/', ...factory.createHandlers(c => c.json(undefined)));",
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
-    {
-      code: 'app.use(factory.createMiddleware(c => c.json(undefined)));',
-      errors: [{ messageId: 'invalidJsonResponse' }],
-    },
+    invalid("app.on('GET', '/', c => c.json(function () {}));"),
+    invalid("app.post('/', c => c.json(() => 'ok'));"),
+    invalid("app.get('/', c => c.json(Symbol()));"),
+    invalid("const h = c => (c as Context).json((Symbol('x') as unknown)!); app.get('/', h);"),
+    invalid('function h(c: Context) { return c.json(undefined as any); }'),
+    invalid('app.use(async (c, next) => { await next(); return c.json(void log()); });'),
+    invalid("app.get('/', c => c.json(Symbol?.()));"),
+    invalid("import type { Symbol } from './types'; app.get('/', c => c.json(Symbol()));"),
+    invalid("type Symbol = string; app.get('/', c => c.json(Symbol()));"),
+    invalid("interface Symbol {} app.get('/', c => c.json(Symbol()));"),
+    invalid("function register<Symbol>() { app.get('/', c => c.json(Symbol())); }"),
+    invalid("import type { Context as C } from 'hono'; app.get('/', (c: C) => c.json(undefined));"),
+    invalid('app.notFound(c => c.json(undefined));'),
+    invalid('app.onError((err, c) => c.json(undefined));'),
+    invalid("const h = c => c.json!(undefined); app.get('/', h as Handler);"),
+    invalid("new Hono().query('/', c => c['json'](undefined));"),
+    invalid('const app = new Hono(); app.get(c => c.json(undefined));'),
+    invalid("app.get('/', ...factory.createHandlers(c => c.json(undefined)));"),
+    invalid('app.use(factory.createMiddleware(c => c.json(undefined)));'),
   ],
 } satisfies RuleTester.TestCases;

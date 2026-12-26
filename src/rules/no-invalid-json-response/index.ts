@@ -1,6 +1,7 @@
 import type { Context, CreateOnceRule, Definition, ESTree } from '@oxlint/plugins';
 import {
-  getStaticString,
+  propertyName,
+  unwrapChain,
   isMethodCall,
   typeName,
   unwrapTypeAssertions,
@@ -16,6 +17,8 @@ import {
   getSingleDefinition,
   isReassigned,
 } from '../../analysis/scope';
+
+const handlerMethods = new Set(['use', 'notFound', 'createMiddleware', 'createHandlers']);
 
 function isHandlerArgument(context: Context, node: ESTree.Node, index: number): boolean {
   const arg = withTypeWrappers(node);
@@ -38,13 +41,7 @@ function isHandlerArgument(context: Context, node: ESTree.Node, index: number): 
   const method = call.callee.property.name;
   if (index === 1) return method === 'onError' && call.arguments[0] === arg;
   if (method === 'on') return call.arguments[0] !== arg && call.arguments[1] !== arg;
-  if (
-    method === 'use' ||
-    method === 'notFound' ||
-    method === 'createMiddleware' ||
-    method === 'createHandlers'
-  )
-    return true;
+  if (handlerMethods.has(method)) return true;
   if (!ROUTE_METHODS.has(method)) return false;
   // A single argument could be a Map key. query() is common on database clients.
   if (call.arguments.length === 1 || method === 'query') {
@@ -58,7 +55,7 @@ function isContext(context: Context, receiver: Identifier): boolean {
   if (!variable || variable.defs.length !== 1) return false;
   const [def] = variable.defs;
   if (def.type !== 'Parameter' || !isFunctionNode(def.node)) return false;
-  const index = def.node.params.findIndex((param) => param === def.name);
+  const index = def.node.params.indexOf(def.name);
   if (index < 0 || index > 1 || isReassigned(variable, def.name)) return false;
   const type = typeName(def.name.typeAnnotation?.typeAnnotation);
   if (type === 'Request' || type === 'Response') return false;
@@ -94,7 +91,7 @@ function isGlobal(context: Context, node: ESTree.Node, name: string): boolean {
 }
 
 function isInvalidValue(context: Context, node: ESTree.Node): boolean {
-  const value = unwrapTypeAssertions(node);
+  const value = unwrapChain(node);
   switch (value.type) {
     case 'Identifier':
       return isGlobal(context, value, 'undefined');
@@ -103,8 +100,6 @@ function isInvalidValue(context: Context, node: ESTree.Node): boolean {
     case 'FunctionExpression':
     case 'ArrowFunctionExpression':
       return true;
-    case 'ChainExpression':
-      return isInvalidValue(context, value.expression);
     case 'CallExpression':
       return isGlobal(context, unwrapTypeAssertions(value.callee), 'Symbol');
     default:
@@ -128,10 +123,9 @@ export const noInvalidJsonResponse: CreateOnceRule = {
   createOnce(context) {
     return {
       CallExpression(node) {
-        const callee = unwrapTypeAssertions(node.callee);
-        if (callee.type !== 'MemberExpression' || callee.property.type === 'PrivateIdentifier')
-          return;
-        const method = callee.computed ? getStaticString(callee.property) : callee.property.name;
+        const callee = unwrapChain(node.callee);
+        if (callee.type !== 'MemberExpression') return;
+        const method = propertyName(callee.property, callee.computed);
         if (method !== 'json') return;
         const arg = node.arguments[0];
         if (!arg || !isInvalidValue(context, arg)) return;

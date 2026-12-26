@@ -4,6 +4,10 @@ const helper = "import { defineHandler } from 'hono/handler';\n";
 const make = helper + 'defineHandler({ response: schema })';
 const error = { messageId: 'bypassedResponseValidation' };
 
+function invalid(code: string) {
+  return { code, errors: [error] };
+}
+
 export default {
   valid: [
     helper +
@@ -41,52 +45,35 @@ export default {
     "import { defineHandler } from 'other'; defineHandler({ response: schema })(c => c.json(user));",
   ],
   invalid: [
-    {
-      code:
-        helper +
+    invalid(
+      helper +
         'function read(c) { return c.json(user); } defineHandler({ response: schema })(read); read = c => user;',
-      errors: [error],
-    },
-    {
-      code: make + '((c = fallback) => c.json(user));',
-      errors: [error],
-    },
-    {
-      code: make + '(c => (c?.json)(user));',
-      errors: [error],
-    },
+    ),
+    invalid(make + '((c = fallback) => c.json(user));'),
+    invalid(make + '(c => (c?.json)(user));'),
     {
       code: make + '(c => c.json(user));',
       errors: [{ ...error, line: 2, column: 41, endColumn: 53 }],
     },
-    {
-      code:
-        make + "((c) => { const user = { id: '1', extra: 'internal' }; return c.json(user); });",
-      errors: [error],
-    },
+    invalid(
+      make + "((c) => { const user = { id: '1', extra: 'internal' }; return c.json(user); });",
+    ),
     {
       code:
         make +
         "(auth, async ctx => { if (ok) return ctx.json(user, 201, { 'X-Id': id }); return await ctx.json(problem, 400); });",
       errors: [error, error],
     },
-    {
-      code: make + '(c => c.json(user)).respondWith((c, value) => c.json(value));',
-      errors: [error],
-    },
-    {
-      code:
-        helper +
+    invalid(make + '(c => c.json(user)).respondWith((c, value) => c.json(value));'),
+    invalid(
+      helper +
         "const opts = { ...other, ['response']: schema } as const; const build = defineHandler(opts); build(function(ctx) { return ctx['json'](user) as Response; });",
-      errors: [error],
-    },
-    {
-      code: "import { defineHandler as make } from 'hono/handler'; const read = c => c.json(user); make({ response })(read);",
-      errors: [error],
-    },
-    {
-      code: "import * as h from 'hono/handler'; h.defineHandler({ response: z.object({}) })(read); function read(c) { return c.json(user); }",
-      errors: [error],
-    },
+    ),
+    invalid(
+      "import { defineHandler as make } from 'hono/handler'; const read = c => c.json(user); make({ response })(read);",
+    ),
+    invalid(
+      "import * as h from 'hono/handler'; h.defineHandler({ response: z.object({}) })(read); function read(c) { return c.json(user); }",
+    ),
   ],
 } satisfies RuleTester.TestCases;

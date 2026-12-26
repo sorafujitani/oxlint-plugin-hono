@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { Hono } from 'hono';
 import { expect, test } from 'vitest';
 import { unsupportedRoutePathReason } from '../src/analysis/paths';
-import { checkCases } from './generated-cases.mjs';
+import { checkCases, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-unsupported-route-path';
 
@@ -73,14 +72,10 @@ test('direct and prefixed registrations agree with Hono on the first unrelated r
   checkCases(rule, cases);
 });
 
-// Set HONO_LEAN to the Lean 4 executable to check the proof model against the
-// same corpus without making Lean a prerequisite for using the plugin.
 test.runIf(process.env.HONO_LEAN)(
   'Lean and the TypeScript path check agree on every generated reason',
   () => {
-    const output = execFileSync(process.env.HONO_LEAN, [`test/lean/${rule}.lean`], {
-      encoding: 'utf8',
-    });
+    const output = leanOutput(rule);
     const vectors = output.split('\n').filter((line) => line.startsWith('/'));
     const expected = Array.from(
       routes(),
