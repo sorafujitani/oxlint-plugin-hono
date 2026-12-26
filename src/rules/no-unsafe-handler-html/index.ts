@@ -5,6 +5,8 @@ import {
   isHandlerContext,
   onlyCustomResponses,
   propertyName,
+  unwrapAwaited,
+  unwrapChain,
   visitHandlerReturns,
 } from '../../analysis/define-handler';
 import { getConstInitializer, getSingleDefinition } from '../../analysis/scope';
@@ -30,10 +32,12 @@ export const noUnsafeHandlerHtml: CreateOnceRule = {
       (call, options) =>
         hasDefaultResponse(context, options) && !onlyCustomResponses(context, call),
       (value, handler) => {
-        if (value.type !== 'CallExpression' || value.callee.type !== 'MemberExpression') return;
-        const method = propertyName(value.callee.property, value.callee.computed);
+        if (value.type !== 'CallExpression') return;
+        const callee = unwrapChain(value.callee);
+        if (callee.type !== 'MemberExpression') return;
+        const method = propertyName(callee.property, callee.computed);
         if (!method || !requestMethods.has(method)) return;
-        const req = unwrapTypeAssertions(value.callee.object);
+        const req = unwrapAwaited(callee.object);
         if (req.type !== 'MemberExpression' || propertyName(req.property, req.computed) !== 'req')
           return;
         if (!isHandlerContext(context, handler, req.object)) return;
