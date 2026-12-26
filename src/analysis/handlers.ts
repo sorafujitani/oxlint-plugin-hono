@@ -1,5 +1,5 @@
 import type { ESTree, Context } from '@oxlint/plugins';
-import { isMethodCall, unwrapTypeAssertions, type Identifier } from './ast';
+import { isMethodCall, isTypeWrapper, unwrapTypeAssertions, type Identifier } from './ast';
 import { HANDLER_METHODS } from './routes';
 import { getConstInitializer, getSingleDefinition } from './scope';
 import { contextValue, passesContext } from './handler-helpers';
@@ -20,6 +20,33 @@ export function getContextFunction(context: Context, identifier: Identifier) {
   const def = getSingleDefinition(context, identifier);
   if (def?.type !== 'Parameter' || !isFunctionNode(def.node)) return null;
   return def.node.params[0] === def.name ? def.node : null;
+}
+
+export function isDeclaredHandler(
+  context: Context,
+  fn: FunctionNode,
+  isHandlerType: (type: ESTree.TSType | null | undefined) => boolean,
+  isHandlerArgument: (node: ESTree.Node) => boolean,
+): boolean {
+  let value: ESTree.Node = fn;
+  while (value.parent && isTypeWrapper(value.parent)) {
+    value = value.parent;
+    if (value.type !== 'TSNonNullExpression' && isHandlerType(value.typeAnnotation)) return true;
+  }
+  if (isHandlerArgument(value)) return true;
+
+  const declaration = fn.type === 'FunctionDeclaration' ? fn : value.parent;
+  if (declaration?.type !== 'FunctionDeclaration' && declaration?.type !== 'VariableDeclarator') {
+    return false;
+  }
+  const id = declaration.id;
+  if (id?.type !== 'Identifier') return false;
+  if (isHandlerType(id.typeAnnotation?.typeAnnotation)) return true;
+
+  const variable = context.sourceCode
+    .getDeclaredVariables(declaration)
+    .find((v) => v.name === id.name);
+  return variable?.references.some((ref) => isHandlerArgument(ref.identifier)) ?? false;
 }
 
 const resolved = new WeakMap<ESTree.CallExpression, FunctionNode[]>();

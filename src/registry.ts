@@ -5,6 +5,7 @@ export const recommendedRules = {
   'no-duplicate-routes': 'error',
   'no-multiple-next': 'error',
   'no-unused-context-response': 'error',
+  'no-invalid-json-response': 'error',
   'prefer-http-exception': 'warn',
   'no-commented-out-route': 'warn',
   'max-path-name-length': 'warn',
