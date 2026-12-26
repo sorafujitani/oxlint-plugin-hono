@@ -22,7 +22,7 @@ for (const [id, level] of Object.entries(allRules)) {
   rules.push(`  '${id}': ${name},`);
   const recommended = Object.hasOwn(recommendedRules, id) ? 'Yes' : 'No';
   rows.push(
-    `| [${id}](${repository}/blob/main/src/rules/${id}/cases.ts) | ${level} | ${recommended} |`,
+    `| [${id}](${repository}/blob/main/src/rules/${id}/README.md) | ${level} | ${recommended} |`,
   );
 }
 
@@ -37,7 +37,7 @@ const table = `<!-- rules:start -->
 
 The \`all\` preset enables ${rows.length} rules. The \`recommended\` preset enables ${Object.keys(recommendedRules).length} of these rules at the same severity levels.
 
-Select a rule name to see valid and invalid examples. Use the \`hono/\` prefix in your configuration, for example, \`hono/max-chain\`.
+Select a rule name for instructions, settings and examples. Each guide shows an entry for the \`rules\` object in your Oxlint configuration.
 
 | Rule | Severity | In \`recommended\` |
 | --- | --- | --- |

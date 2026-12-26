@@ -105,27 +105,27 @@ Use this `.oxlintrc.json` file instead of the preset configuration:
 
 The `all` preset enables 17 rules. The `recommended` preset enables 8 of these rules at the same severity levels.
 
-Select a rule name to see valid and invalid examples. Use the `hono/` prefix in your configuration, for example, `hono/max-chain`.
+Select a rule name for instructions, settings and examples. Each guide shows an entry for the `rules` object in your Oxlint configuration.
 
-| Rule                                                                                                                                       | Severity | In `recommended` |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------- |
-| [param-name-mismatch](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/param-name-mismatch/cases.ts)                 | error    | Yes              |
-| [no-duplicate-path-params](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-path-params/cases.ts)       | error    | Yes              |
-| [no-duplicate-routes](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-routes/cases.ts)                 | error    | Yes              |
-| [no-multiple-next](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-multiple-next/cases.ts)                       | error    | Yes              |
-| [no-unused-context-response](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-unused-context-response/cases.ts)   | error    | Yes              |
-| [prefer-http-exception](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/prefer-http-exception/cases.ts)             | warn     | Yes              |
-| [no-commented-out-route](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-commented-out-route/cases.ts)           | warn     | Yes              |
-| [max-path-name-length](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-path-name-length/cases.ts)               | warn     | Yes              |
-| [route-grouping](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/route-grouping/cases.ts)                           | warn     | No               |
-| [no-process-env](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-process-env/cases.ts)                           | warn     | No               |
-| [global-middleware-placement](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/global-middleware-placement/cases.ts) | warn     | No               |
-| [max-return](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-return/cases.ts)                                   | warn     | No               |
-| [valid-route-path](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/valid-route-path/cases.ts)                       | warn     | No               |
-| [basepath-variable-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/basepath-variable-name/cases.ts)           | warn     | No               |
-| [hono-instance-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/hono-instance-name/cases.ts)                   | warn     | No               |
-| [max-chain](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-chain/cases.ts)                                     | warn     | No               |
-| [max-lines-in-handler](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-lines-in-handler/cases.ts)               | warn     | No               |
+| Rule                                                                                                                                        | Severity | In `recommended` |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| [param-name-mismatch](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/param-name-mismatch/README.md)                 | error    | Yes              |
+| [no-duplicate-path-params](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-path-params/README.md)       | error    | Yes              |
+| [no-duplicate-routes](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-routes/README.md)                 | error    | Yes              |
+| [no-multiple-next](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-multiple-next/README.md)                       | error    | Yes              |
+| [no-unused-context-response](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-unused-context-response/README.md)   | error    | Yes              |
+| [prefer-http-exception](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/prefer-http-exception/README.md)             | warn     | Yes              |
+| [no-commented-out-route](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-commented-out-route/README.md)           | warn     | Yes              |
+| [max-path-name-length](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-path-name-length/README.md)               | warn     | Yes              |
+| [route-grouping](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/route-grouping/README.md)                           | warn     | No               |
+| [no-process-env](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-process-env/README.md)                           | warn     | No               |
+| [global-middleware-placement](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/global-middleware-placement/README.md) | warn     | No               |
+| [max-return](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-return/README.md)                                   | warn     | No               |
+| [valid-route-path](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/valid-route-path/README.md)                       | warn     | No               |
+| [basepath-variable-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/basepath-variable-name/README.md)           | warn     | No               |
+| [hono-instance-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/hono-instance-name/README.md)                   | warn     | No               |
+| [max-chain](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-chain/README.md)                                     | warn     | No               |
+| [max-lines-in-handler](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-lines-in-handler/README.md)               | warn     | No               |
 
 <!-- rules:end -->
 

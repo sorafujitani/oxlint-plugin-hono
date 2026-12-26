@@ -29,10 +29,16 @@ Do not edit the generated imports or the rule table directly. Run `pnpm generate
 2. Implement the rule in `index.ts`. Use a named export in camel case. For example, `max-chain` exports `maxChain`.
 3. Add valid and invalid examples to `cases.ts` in the same directory. Oxlint must be able to parse each example.
 4. Register the rule in `src/registry.ts`. For both presets, add the rule to `recommendedRules`. For `all` only, add it to `allRules`.
-5. Run `pnpm generate`.
-6. Update the preset expectations in `test/cli.test.mjs` and the rule counts in `test/package.test.mjs`.
-7. If the rule accepts options, document their default values in the [rule options table](./README.md#rule-options).
-8. Run `pnpm check`.
+5. Write a `README.md` in the rule directory. Explain the problem, the correction and any limits of the check.
+6. Run `pnpm generate` to link the guide from the rule table.
+7. Update the preset expectations in `test/cli.test.mjs` and the rule counts in `test/package.test.mjs`.
+8. If the rule accepts options, document their default values in the [rule options table](./README.md#rule-options).
+9. Run `pnpm check`.
+
+### Rule guide examples
+
+Use one JSON block for the rule settings. Include a TypeScript block under each heading: `Incorrect` and `Correct`.
+The CLI test runs both examples with the settings from the guide. The incorrect example must produce a report from that rule. The correct example must produce none.
 
 ## How rules examine a file
 

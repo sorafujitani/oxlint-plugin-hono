@@ -25,6 +25,37 @@ test('the presets expose the public rule IDs and severities', () => {
   }
 });
 
+test('the examples in each rule guide match its configuration', () => {
+  workspace((cwd) => {
+    const overrides = [];
+    const expected = new Set();
+    for (const id of Object.keys(plugin.rules)) {
+      const guide = readFileSync(`src/rules/${id}/README.md`, 'utf8');
+      const settings = guide.match(/```json\n([\s\S]+?)\n```/);
+      if (!settings) throw new Error(`Missing JSON configuration in ${id}/README.md`);
+      const rules = JSON.parse(settings[1]);
+      const key = `hono/${id}`;
+      expect(Object.keys(rules)).toEqual([key]);
+      const level = Array.isArray(rules[key]) ? rules[key][0] : rules[key];
+      expect(level).toBe(all.rules[key]);
+      const files = [];
+      for (const heading of ['Incorrect', 'Correct']) {
+        const section = guide.split(`## ${heading}\n`)[1]?.split('\n## ')[0];
+        const example = section?.match(/```ts\n([\s\S]+?)\n```/);
+        if (!example) throw new Error(`Missing ${heading} example in ${id}/README.md`);
+        const filename = `${id}-${heading}.ts`;
+        files.push(filename);
+        writeFileSync(join(cwd, filename), example[1]);
+        if (heading === 'Incorrect') expected.add(`${filename}:hono(${id})`);
+      }
+      overrides.push({ files, rules });
+    }
+    config(cwd, { overrides });
+    const results = lint(cwd, overrides.length * 2);
+    expect(new Set(results.map((d) => `${d.filename}:${d.code}`))).toEqual(expected);
+  });
+});
+
 test.each(Object.keys(plugin.rules))('%s rejects unknown options', (id) => {
   workspace((cwd) => {
     writeFileSync(join(cwd, 'app.ts'), 'const app = new Hono();');
