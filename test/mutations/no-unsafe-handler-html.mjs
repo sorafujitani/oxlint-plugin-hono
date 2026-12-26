@@ -13,10 +13,10 @@ export default [
   [analysis, "value.name === 'undefined'", "value.name === 'null'"],
   [analysis, 'call.arguments.at(-1)', 'call.arguments.at(0)'],
   [analysis, "stmt.source.value !== 'hono/handler' ||", ''],
-  [analysis, 'unwrapTypeAssertions(value.expression)', 'value.expression'],
+  ['src/analysis/ast.ts', 'unwrapTypeAssertions(value.expression)', 'value.expression'],
   [analysis, "while (result.type === 'AwaitExpression')", "if (result.type === 'AwaitExpression')"],
   [analysis, 'prop && withTypeWrappers(prop)', 'prop'],
   [analysis, "name.parent?.type !== 'TSTypeQuery'", "ref.identifier.parent.type !== 'TSTypeQuery'"],
   [analysis, 'withChain(current)', 'withTypeWrappers(current)'],
-  [rule, 'unwrapChain(value.callee)', 'value.callee'],
+  [analysis, 'unwrapChain(value.callee)', 'value.callee'],
 ];

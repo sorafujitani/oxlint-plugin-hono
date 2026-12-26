@@ -1,14 +1,13 @@
 import type { Context, ESTree, VisitorWithHooks } from '@oxlint/plugins';
-import { getStaticString, isMethodCall, unwrapTypeAssertions, withTypeWrappers } from './ast';
+import {
+  isMethodCall,
+  propertyName,
+  unwrapChain,
+  unwrapTypeAssertions,
+  withTypeWrappers,
+} from './ast';
 import { isFunctionNode, resolveHandler, type FunctionNode } from './handlers';
 import { findVariable, getConstInitializer, getSingleDefinition, isReassigned } from './scope';
-
-// Optional chains can contain a non-null assertion or be wrapped by one.
-export function unwrapChain(node: ESTree.Node): ESTree.Node {
-  let value = unwrapTypeAssertions(node);
-  while (value.type === 'ChainExpression') value = unwrapTypeAssertions(value.expression);
-  return value;
-}
 
 export function unwrapAwaited(node: ESTree.Node): ESTree.Node {
   let result = unwrapChain(node);
@@ -28,10 +27,6 @@ function called(node: ESTree.Node) {
   const value = withTypeWrappers(node);
   const parent = value.parent;
   return parent?.type === 'CallExpression' && parent.callee === value ? parent : null;
-}
-
-export function propertyName(key: ESTree.Node, computed: boolean) {
-  return !computed && key.type === 'Identifier' ? key.name : getStaticString(key);
 }
 
 function member(node: ESTree.Node, name: string) {
@@ -93,34 +88,34 @@ export function onlyCustomResponses(context: Context, call: ESTree.CallExpressio
 }
 
 function getOptions(context: Context, arg: ESTree.Argument) {
-  let value = unwrapTypeAssertions(arg);
-  if (value.type === 'Identifier') {
-    const variable = findVariable(context.sourceCode.getScope(value), value.name);
-    if (!variable || variable.defs.length !== 1) return null;
-    const init = getConstInitializer(variable.defs[0]);
-    if (!init) return null;
-    value = unwrapTypeAssertions(init);
-    if (value.type !== 'ObjectExpression') return null;
+  const value = unwrapTypeAssertions(arg);
+  if (value.type === 'ObjectExpression') return value;
+  if (value.type !== 'Identifier') return null;
+
+  const variable = findVariable(context.sourceCode.getScope(value), value.name);
+  if (variable?.defs.length !== 1) return null;
+  const init = getConstInitializer(variable.defs[0]);
+  const options = init && unwrapTypeAssertions(init);
+  if (options?.type !== 'ObjectExpression') return null;
+
+  // Hono reads the options when creating the factory, before later assignments.
+  for (const { identifier } of variable.references) {
+    if (identifier.range[0] >= arg.range[0]) continue;
+    const prop = member(identifier, 'response');
+    const target = prop && withTypeWrappers(prop);
+    if (target?.parent?.type === 'AssignmentExpression' && target.parent.left === target)
+      return null;
+    const ref = withTypeWrappers(identifier);
+    const call = ref.parent;
     if (
-      variable.references.some(({ identifier }) => {
-        // Hono reads response when creating the factory, before later assignments.
-        if (identifier.range[0] >= arg.range[0]) return false;
-        const prop = member(identifier, 'response');
-        const target = prop && withTypeWrappers(prop);
-        if (target?.parent?.type === 'AssignmentExpression' && target.parent.left === target)
-          return true;
-        const parent = withTypeWrappers(identifier).parent;
-        return (
-          parent &&
-          isMethodCall(parent) &&
-          parent.callee.property.name === 'assign' &&
-          parent.arguments[0] === withTypeWrappers(identifier)
-        );
-      })
+      call &&
+      isMethodCall(call) &&
+      call.callee.property.name === 'assign' &&
+      call.arguments[0] === ref
     )
       return null;
   }
-  return value.type === 'ObjectExpression' ? value : null;
+  return options;
 }
 
 export function hasDefaultResponse(context: Context, options: ESTree.ObjectExpression | null) {
@@ -158,43 +153,53 @@ function isHandlerImport(spec: ESTree.ImportDeclarationSpecifier) {
   return propertyName(spec.imported, false) === 'defineHandler';
 }
 
-export function visitHandlerReturns(
+function finalHandler(context: Context, node: ESTree.Node) {
+  let candidate = unwrapAwaited(node);
+  const seen = new Set<ESTree.Node>();
+  while (candidate.type === 'Identifier') {
+    if (seen.has(candidate)) return null;
+    seen.add(candidate);
+    const init = getConstInitializer(getSingleDefinition(context, candidate));
+    if (!init) break;
+    candidate = unwrapAwaited(init);
+  }
+  const handler = resolveHandler(context, candidate);
+  if (!handler || handler.generator) return null;
+  if (handler.type === 'FunctionDeclaration' && candidate.type === 'Identifier') {
+    // A const alias captures the function at its initializer. Source order
+    // cannot tell us when a different function will read or write the binding.
+    const scope = context.sourceCode.getScope(candidate);
+    const binding = findVariable(scope, candidate.name);
+    if (
+      binding?.references.some(
+        (ref) =>
+          ref.isWrite() &&
+          (ref.from.variableScope !== scope.variableScope ||
+            ref.identifier.range[0] < candidate.range[0]),
+      )
+    )
+      return null;
+  }
+  return handler;
+}
+
+export function visitReturnedMethods(
   context: Context,
   matches: (call: ESTree.CallExpression, options: ESTree.ObjectExpression | null) => boolean,
-  check: (value: ESTree.Node, handler: FunctionNode) => void,
+  check: (
+    call: ESTree.CallExpression,
+    callee: ESTree.MemberExpression,
+    handler: FunctionNode,
+  ) => void,
 ): VisitorWithHooks {
   const handlers = new Set<FunctionNode>();
+  const reset = () => handlers.clear();
 
   function register(call: ESTree.CallExpression, options: ESTree.ObjectExpression | null) {
     const last = call.arguments.at(-1);
     if (!last) return;
-    let candidate = unwrapAwaited(last);
-    const seen = new Set<ESTree.Node>();
-    while (candidate.type === 'Identifier') {
-      if (seen.has(candidate)) return;
-      seen.add(candidate);
-      const init = getConstInitializer(getSingleDefinition(context, candidate));
-      if (!init) break;
-      candidate = unwrapAwaited(init);
-    }
-    const handler = resolveHandler(context, candidate);
-    if (!handler || handler.generator || !matches(call, options)) return;
-    if (handler.type === 'FunctionDeclaration' && candidate.type === 'Identifier') {
-      // A const alias captures the function at its initializer. Source order
-      // cannot tell us when a different function will read or write the binding.
-      const scope = context.sourceCode.getScope(candidate);
-      const binding = findVariable(scope, candidate.name);
-      if (
-        binding?.references.some(
-          (ref) =>
-            ref.isWrite() &&
-            (ref.from.variableScope !== scope.variableScope ||
-              ref.identifier.range[0] < candidate.range[0]),
-        )
-      )
-        return;
-    }
-    handlers.add(handler);
+    const handler = finalHandler(context, last);
+    if (handler && matches(call, options)) handlers.add(handler);
   }
 
   function inspect(target: ESTree.Node) {
@@ -214,17 +219,16 @@ export function visitHandlerReturns(
     }
   }
 
-  function visit(value: ESTree.Node, handler: FunctionNode) {
-    check(unwrapAwaited(value), handler);
+  function visit(node: ESTree.Node, handler: FunctionNode) {
+    const value = unwrapAwaited(node);
+    if (value.type !== 'CallExpression') return;
+    const callee = unwrapChain(value.callee);
+    if (callee.type === 'MemberExpression') check(value, callee, handler);
   }
 
   return {
-    before() {
-      handlers.clear();
-    },
-    after() {
-      handlers.clear();
-    },
+    before: reset,
+    after: reset,
     Program(program) {
       // Resolve all references before visiting bodies, including functions declared before use.
       for (const stmt of program.body) {

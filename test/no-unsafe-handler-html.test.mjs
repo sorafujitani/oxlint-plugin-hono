@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { Hono } from 'hono';
 import { defineHandler } from 'hono/handler';
 import { expect, test } from 'vitest';
-import { checkCases } from './generated-cases.mjs';
+import { checkCases, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-unsafe-handler-html';
 const methods = ['query', 'param', 'header'];
@@ -43,18 +42,13 @@ async function probe(handler, routes, code) {
   return Number(exposed);
 }
 
-// Set HONO_LEAN to a Lean 4 executable to cross-check the formal model too.
-function leanVectors() {
-  if (!process.env.HONO_LEAN) return;
-  const output = execFileSync(process.env.HONO_LEAN, ['test/lean/' + rule + '.lean'], {
-    encoding: 'utf8',
-  });
-  return output.split('\n').filter((line) => line.startsWith('html '));
-}
-
 test('direct returns agree with the responses Hono serves for each combination of routes', async () => {
   const cases = [];
-  const vectors = leanVectors();
+  const vectors =
+    process.env.HONO_LEAN &&
+    leanOutput(rule)
+      .split('\n')
+      .filter((line) => line.startsWith('html '));
   for (const [i, [factory, create]] of factories.entries()) {
     for (const [j, routes] of uses.entries()) {
       const mounts = routes
