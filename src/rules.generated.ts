@@ -18,6 +18,7 @@ import { basepathVariableName } from './rules/basepath-variable-name';
 import { honoInstanceName } from './rules/hono-instance-name';
 import { maxChain } from './rules/max-chain';
 import { maxLinesInHandler } from './rules/max-lines-in-handler';
+import { noUnsafeHandlerHtml } from './rules/no-unsafe-handler-html';
 
 export const rules = {
   'param-name-mismatch': paramNameMismatch,
@@ -39,4 +40,5 @@ export const rules = {
   'hono-instance-name': honoInstanceName,
   'max-chain': maxChain,
   'max-lines-in-handler': maxLinesInHandler,
+  'no-unsafe-handler-html': noUnsafeHandlerHtml,
 };

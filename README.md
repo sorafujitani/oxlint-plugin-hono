@@ -107,7 +107,7 @@ Use this `.oxlintrc.json` file instead of the preset configuration:
 
 <!-- rules:start -->
 
-The `all` preset enables 19 rules. The `recommended` preset enables 10 of these rules at the same severity levels.
+The `all` preset enables 20 rules. The `recommended` preset enables 10 of these rules at the same severity levels.
 
 Select a rule name for instructions, settings and examples. Each guide shows an entry for the `rules` object in your Oxlint configuration.
 
@@ -132,6 +132,7 @@ Select a rule name for instructions, settings and examples. Each guide shows an 
 | [hono-instance-name](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/hono-instance-name/README.md)                   | warn     | No               |
 | [max-chain](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-chain/README.md)                                     | warn     | No               |
 | [max-lines-in-handler](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/max-lines-in-handler/README.md)               | warn     | No               |
+| [no-unsafe-handler-html](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-unsafe-handler-html/README.md)           | warn     | No               |
 
 <!-- rules:end -->
 
