@@ -131,3 +131,25 @@ test('each direct return belongs to its own handler and context binding', () => 
   expect(cases).toHaveLength(3 ** 4);
   checkCases(rule, cases);
 });
+
+test('optional chains and assertions preserve the response method and its receiver', () => {
+  const cases = [];
+  for (const receiver of ['ctx', 'other']) {
+    for (const method of ['json', 'text']) {
+      const member = receiver + '?.' + method;
+      for (const expression of [
+        member + '(user)!',
+        '(' + member + '!)(user)',
+        '(' + member + '!)!(user)',
+        'await await ' + member + '(user)',
+      ]) {
+        cases.push({
+          code: helper + 'defineHandler({ response: schema })(async ctx => ' + expression + ')',
+          count: Number(receiver === 'ctx' && method === 'json'),
+        });
+      }
+    }
+  }
+  expect(new Set(cases.map(({ code }) => code)).size).toBe(16);
+  checkCases(rule, cases);
+});

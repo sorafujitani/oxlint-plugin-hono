@@ -1,9 +1,9 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
-import { unwrapTypeAssertions } from '../../analysis/ast';
 import {
   hasResponseSchema,
   isHandlerContext,
   propertyName,
+  unwrapChain,
   visitHandlerReturns,
 } from '../../analysis/define-handler';
 
@@ -26,8 +26,7 @@ export const noBypassedResponseValidation: CreateOnceRule = {
       (_, options) => hasResponseSchema(context, options),
       (value, handler) => {
         if (value.type !== 'CallExpression') return;
-        let callee = unwrapTypeAssertions(value.callee);
-        if (callee.type === 'ChainExpression') callee = callee.expression;
+        const callee = unwrapChain(value.callee);
         if (
           callee.type !== 'MemberExpression' ||
           propertyName(callee.property, callee.computed) !== 'json'
