@@ -1,13 +1,11 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
-import { getStaticString, unwrapTypeAssertions } from '../../analysis/ast';
+import { getStaticString, propertyName, unwrapTypeAssertions } from '../../analysis/ast';
 import {
   hasDefaultResponse,
   isHandlerContext,
   onlyCustomResponses,
-  propertyName,
   unwrapAwaited,
-  unwrapChain,
-  visitHandlerReturns,
+  visitReturnedMethods,
 } from '../../analysis/define-handler';
 import { getConstInitializer, getSingleDefinition } from '../../analysis/scope';
 
@@ -27,14 +25,11 @@ export const noUnsafeHandlerHtml: CreateOnceRule = {
   },
 
   createOnce(context) {
-    return visitHandlerReturns(
+    return visitReturnedMethods(
       context,
       (call, options) =>
         hasDefaultResponse(context, options) && !onlyCustomResponses(context, call),
-      (value, handler) => {
-        if (value.type !== 'CallExpression') return;
-        const callee = unwrapChain(value.callee);
-        if (callee.type !== 'MemberExpression') return;
+      (value, callee, handler) => {
         const method = propertyName(callee.property, callee.computed);
         if (!method || !requestMethods.has(method)) return;
         const req = unwrapAwaited(callee.object);
