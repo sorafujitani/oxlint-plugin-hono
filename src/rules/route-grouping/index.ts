@@ -1,6 +1,7 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { getStaticString, isMethodCall } from '../../analysis/ast';
+import { getStaticString, isMethodCall, unwrapTypeAssertions } from '../../analysis/ast';
 import { isNewHono } from '../../analysis/instances';
+import { getPathArgument } from '../../analysis/routes';
 
 type Group = {
   lastPath: string | null;
@@ -45,9 +46,11 @@ export const routeGrouping: CreateOnceRule = {
       const groups = new Map<string, Group>();
       let active: Group | undefined;
       for (const statement of node.body) {
-        if (statement.type === 'VariableDeclaration') {
-          for (const { id, init } of statement.declarations) {
-            if (init && isNewHono(init) && id.type === 'Identifier') {
+        const declaration =
+          statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+        if (declaration?.type === 'VariableDeclaration') {
+          for (const { id, init } of declaration.declarations) {
+            if (init && isNewHono(unwrapTypeAssertions(init)) && id.type === 'Identifier') {
               groups.set(id.name, { lastPath: null, lastMethod: new Map() });
             }
           }
@@ -58,16 +61,16 @@ export const routeGrouping: CreateOnceRule = {
         if (statement.type !== 'ExpressionStatement' || !isMethodCall(statement.expression))
           continue;
         const call = statement.expression;
-        const { object, property } = call.callee;
+        const object = unwrapTypeAssertions(call.callee.object);
         if (object.type !== 'Identifier') continue;
         const instance = object.name;
         const group = groups.get(instance);
         if (!group) continue;
 
-        const method = property.name;
+        const method = call.callee.property.name;
         const index = order.indexOf(method);
         if (index < 0) continue;
-        const path = getStaticString(call.arguments[method === 'on' ? 1 : 0]);
+        const path = getStaticString(getPathArgument(call));
         if (path === null) continue;
 
         if (active !== group && group.lastPath !== null) {

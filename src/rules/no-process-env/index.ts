@@ -1,4 +1,5 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import { unwrapTypeAssertions } from '../../analysis/ast';
 import { isFunctionNode } from '../../analysis/handlers';
 import { findVariable } from '../../analysis/scope';
 
@@ -35,13 +36,17 @@ export const noProcessEnv: CreateOnceRule = {
       },
       MemberExpression(node: ESTree.MemberExpression) {
         if (
-          handlerDepth > 0 &&
-          !node.computed &&
-          node.object.type === 'Identifier' &&
-          node.object.name === 'process' &&
-          node.property.type === 'Identifier' &&
-          node.property.name === 'env' &&
-          !findVariable(context.sourceCode.getScope(node), 'process')?.defs.length
+          !handlerDepth ||
+          node.computed ||
+          node.property.type !== 'Identifier' ||
+          node.property.name !== 'env'
+        )
+          return;
+        const object = unwrapTypeAssertions(node.object);
+        if (
+          object.type === 'Identifier' &&
+          object.name === 'process' &&
+          !findVariable(context.sourceCode.getScope(object), 'process')?.defs.length
         ) {
           context.report({
             node,

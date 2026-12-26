@@ -2,6 +2,9 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "new Hono().basePath('/org/:org').get('/users/:id', h);",
+    "const cache = new Map(); cache.get('/:id/:id');",
+    "const a = b; const b = a; a.get('/:id', h);",
     `
       const app = new Hono();
       app.get('/users/:userId/posts/:postId', (c) => c.text('ok'));
@@ -93,6 +96,42 @@ export default {
     `,
   ],
   invalid: [
+    { code: "app.get('/:id{[^{]+}/:id', h);", errors: [{ messageId: 'duplicateParam' }] },
+    {
+      code: "app.get('/:id/:id{[0-9]+}?', h);",
+      errors: [
+        { messageId: 'duplicateParam', data: { routePath: '/:id/:id{[0-9]+}?', paramName: 'id' } },
+      ],
+    },
+    {
+      code: `
+        const app = new Hono().basePath('/org/:org');
+        app.get('/users/:org', h);
+        app.on('GET', ['/users/:org?', '/:id'], h);
+        app.basePath('/admin/:org').get('/health', h);
+      `,
+      errors: [
+        {
+          messageId: 'duplicateParam',
+          data: { routePath: '/org/:org/users/:org', paramName: 'org' },
+          line: 3,
+        },
+        {
+          messageId: 'duplicateParam',
+          data: { routePath: '/org/:org/users/:org?', paramName: 'org' },
+          line: 4,
+        },
+        {
+          messageId: 'duplicateParam',
+          data: { routePath: '/org/:org/admin/:org', paramName: 'org' },
+          line: 5,
+        },
+      ],
+    },
+    {
+      code: "const app = new Hono().basePath('/:org/:org'); app.get('/users/:id', h);",
+      errors: [{ messageId: 'duplicateParam' }],
+    },
     {
       code: `
         const app = new Hono();

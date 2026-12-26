@@ -92,6 +92,21 @@ export default {
   invalid: [
     {
       code: `
+        const handler = ((c) => {
+          if (a) return c.text('a');
+          return c.text('b');
+        }) satisfies Handler;
+        app.get('/', handler);
+      `,
+      options: [{ max: 1 }],
+      errors: [{ messageId: 'tooManyReturns', data: { count: 2, max: 1 }, line: 2 }],
+    },
+    {
+      code: `app.get('/', defineHandler((c) => { ${returns(6)} }) as Handler);`,
+      errors: [{ messageId: 'tooManyReturns' }],
+    },
+    {
+      code: `
         app.get('/report'.replace(/report/, () => 'summary'), (c) => {
           if (a) return c.text('a');
           return c.text('b');

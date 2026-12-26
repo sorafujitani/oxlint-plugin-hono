@@ -1,4 +1,6 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
+import { getStaticString, unwrapTypeAssertions } from '../../analysis/ast';
+import { getSingleDefinition } from '../../analysis/scope';
 
 const HTTP_ERRORS: Record<string, number> = {
   'bad request': 400,
@@ -19,6 +21,7 @@ const HTTP_ERRORS: Record<string, number> = {
   'unsupported media type': 415,
   'range not satisfiable': 416,
   'expectation failed': 417,
+  "i'm a teapot": 418,
   im_a_teapot: 418,
   'misdirected request': 421,
   'unprocessable entity': 422,
@@ -59,29 +62,24 @@ export const preferHttpException: CreateOnceRule = {
   createOnce(context) {
     return {
       ThrowStatement(node) {
-        const argument = node.argument;
+        const argument = unwrapTypeAssertions(node.argument);
+        if (argument.type !== 'NewExpression' || argument.arguments.length !== 1) return;
+        const callee = unwrapTypeAssertions(argument.callee);
         if (
-          argument &&
-          argument.type === 'NewExpression' &&
-          argument.callee.type === 'Identifier' &&
-          argument.callee.name === 'Error' &&
-          argument.arguments.length === 1 &&
-          argument.arguments[0].type === 'Literal' &&
-          typeof argument.arguments[0].value === 'string'
-        ) {
-          const message = argument.arguments[0].value;
-          const key = message.toLowerCase();
-          if (Object.hasOwn(HTTP_ERRORS, key)) {
-            context.report({
-              node: argument,
-              messageId: 'preferHttpException',
-              data: {
-                status: HTTP_ERRORS[key],
-                message,
-              },
-            });
-          }
-        }
+          callee.type !== 'Identifier' ||
+          callee.name !== 'Error' ||
+          getSingleDefinition(context, callee)
+        )
+          return;
+        const message = getStaticString(argument.arguments[0]);
+        if (message === null) return;
+        const key = message.toLowerCase();
+        if (!Object.hasOwn(HTTP_ERRORS, key)) return;
+        context.report({
+          node: argument,
+          messageId: 'preferHttpException',
+          data: { status: HTTP_ERRORS[key], message },
+        });
       },
     };
   },

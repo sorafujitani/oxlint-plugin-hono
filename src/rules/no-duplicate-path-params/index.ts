@@ -1,7 +1,9 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { getStaticString, isMethodCall } from '../../analysis/ast';
+import { mergePath } from 'hono/utils/url';
+import { argumentItems, getStaticString, isMethodCall } from '../../analysis/ast';
+import { getInstanceInfo } from '../../analysis/instances';
 import { pathParameters } from '../../analysis/paths';
-import { HANDLER_METHODS } from '../../analysis/routes';
+import { getPathArgument, HANDLER_METHODS } from '../../analysis/routes';
 
 const PATH_METHODS = new Set([...HANDLER_METHODS, 'use', 'route', 'mount', 'basePath']);
 
@@ -19,15 +21,18 @@ export const noDuplicatePathParams: CreateOnceRule = {
   },
 
   createOnce(context) {
-    function checkPathNode(node: ESTree.Node) {
-      const routePath = getStaticString(node);
-      if (!routePath?.startsWith('/') || routePath.indexOf(':') === routePath.lastIndexOf(':'))
-        return;
+    function checkPathNode(node: ESTree.Node, receiver: ESTree.Node) {
+      const path = getStaticString(node);
+      if (!path?.startsWith('/') || !path.includes(':')) return;
+      const prefix = getInstanceInfo(context, receiver).prefix ?? '/';
+      // Skip parsing when the entire route has only one possible parameter.
+      if (!prefix.includes(':') && path.indexOf(':') === path.lastIndexOf(':')) return;
 
-      const seen = new Set<string>();
+      // A duplicate within the prefix is reported at the basePath() call itself.
+      const seen = new Set(pathParameters(prefix));
       const reported = new Set<string>();
 
-      for (const name of pathParameters(routePath)) {
+      for (const name of pathParameters(path)) {
         if (!seen.has(name)) {
           seen.add(name);
           continue;
@@ -38,7 +43,7 @@ export const noDuplicatePathParams: CreateOnceRule = {
         context.report({
           node,
           messageId: 'duplicateParam',
-          data: { routePath, paramName: name },
+          data: { routePath: mergePath(prefix, path), paramName: name },
         });
       }
     }
@@ -49,18 +54,11 @@ export const noDuplicatePathParams: CreateOnceRule = {
 
         const method = node.callee.property.name;
         if (!PATH_METHODS.has(method)) return;
+        if (method !== 'basePath' && node.arguments.length < 2) return;
 
-        const pathArg = node.arguments[method === 'on' ? 1 : 0];
-        if (!pathArg) return;
-
-        if (pathArg.type === 'ArrayExpression') {
-          for (const element of pathArg.elements) {
-            if (element) checkPathNode(element);
-          }
-          return;
+        for (const path of argumentItems(getPathArgument(node))) {
+          if (path) checkPathNode(path, node.callee.object);
         }
-
-        checkPathNode(pathArg);
       },
     };
   },

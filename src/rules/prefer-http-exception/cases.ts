@@ -2,6 +2,7 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "function run(Error) { throw new Error('Unauthorized'); }",
     "throw new Error('constructor');",
     `throw new Error('Something went wrong');`,
     `throw new Error('Database connection failed');`,
@@ -14,6 +15,17 @@ export default {
     `throw new Error('Not ' + 'Found');`,
   ],
   invalid: [
+    {
+      code: "throw (new Error('Not Found' as const) satisfies Error);",
+      errors: [{ messageId: 'preferHttpException', data: { status: 404, message: 'Not Found' } }],
+    },
+    ...[
+      [502, 'Bad Gateway'],
+      [418, "I'm a Teapot"],
+    ].map(([status, message]) => ({
+      code: `throw new Error(${JSON.stringify(message)});`,
+      errors: [{ messageId: 'preferHttpException', data: { status, message } }],
+    })),
     {
       code: `throw new Error('Not Found');`,
       errors: [

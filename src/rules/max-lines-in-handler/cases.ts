@@ -7,6 +7,10 @@ const handlerOf = (total: number, body = '(c) => {') => `${body}\n${statements(t
 
 export default {
   valid: [
+    {
+      code: "app.get('/', c => {\n/*🎵*/ /* note */\nreturn c.json({});\n});",
+      options: [{ max: 3, skipComments: true }],
+    },
     `app.get('/', ${handlerOf(40)});`,
     `app.get('/', (c) => c.text('ok'));`,
     `something.use('/', ${handlerOf(60)});`,
@@ -79,6 +83,24 @@ export default {
     `app.get('/', defineHandler(${handlerOf(40)}));`,
   ],
   invalid: [
+    {
+      code: "app.get('/', c => {\n/*🎵🎵🎵🎵🎵🎵🎵🎵*/ log(); /* note */\nreturn c.json({});\n});",
+      options: [{ max: 3, skipComments: true }],
+      errors: [{ messageId: 'tooManyLines' }],
+    },
+    {
+      code: `
+        const handler = (${handlerOf(4)}) satisfies Handler;
+        app.get('/', handler);
+      `,
+      options: [{ max: 3 }],
+      errors: [{ messageId: 'tooManyLines', data: { count: 4, max: 3 }, line: 2 }],
+    },
+    {
+      code: `app.get('/', (${handlerOf(4)}) as Handler);`,
+      options: [{ max: 3 }],
+      errors: [{ messageId: 'tooManyLines' }],
+    },
     {
       code: `app.get('/report'.replace(/report/, () => 'summary'), ${handlerOf(4)});`,
       options: [{ max: 3 }],

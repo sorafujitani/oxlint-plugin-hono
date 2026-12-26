@@ -2,6 +2,20 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "app.get('/:id{[^{]+}/:org', c => c.req.param('org'));",
+    "app.on('GET', ['/items/:id', '/items'], c => c.req.param('id'));",
+    "app.on('GET', ['/items/:id', dynamic], c => c.req.param('other'));",
+    "app.get('/users/:id{[0-9]+}?', c => c.req.param('id'));",
+    `
+      const app = new Hono().basePath('/org/:org');
+      app.get('/users', c => c.text(c.req.param('org')));
+      const group = app.get('/ping', ping).basePath('/teams/:team');
+      const alias = group;
+      alias.on('GET', '/:id', c => c.json([c.req.param('org'), c.req.param('team'), c.req.param('id')]));
+    `,
+    "app.basePath(prefix).get('/users', c => c.req.param('org'));",
+    "let app = new Hono().basePath('/:org' as const); app.get('/', c => c.req.param('org'));",
+    "let app = new Hono(); app = app.basePath('/:org'); app.get('/', c => c.req.param('org'));",
     "app.get('/items/:item-id{[0-9]+}', ctx => ctx.req.param('item-id'));",
     "app.get('/items/:id', c => { const read = c => c.req.param('other'); return c.text('ok'); });",
     `
@@ -47,6 +61,36 @@ export default {
     `,
   ],
   invalid: [
+    {
+      code: "app.on('GET', ['/items/:id','/org/:org'] as const, c => c.req.param('missing'));",
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: {
+            paramName: 'missing',
+            routePath: '/items/:id, /org/:org',
+            expectedParams: 'id, org',
+          },
+        },
+      ],
+    },
+    {
+      code: `
+        const app = new Hono().basePath('/org/:org');
+        app.get('/users/:id', c => c.text(c.req.param('typo')));
+        { const app = new Hono(); app.get('/users', c => c.text(c.req.param('org'))); }
+      `,
+      errors: [
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'typo', routePath: '/org/:org/users/:id', expectedParams: 'org, id' },
+        },
+        {
+          messageId: 'paramMismatch',
+          data: { paramName: 'org', routePath: '/users', expectedParams: '(none)' },
+        },
+      ],
+    },
     {
       code: "app.on('GET', '/items/:id', c => { const read = () => c.req.param('other'); return read(); });",
       errors: [

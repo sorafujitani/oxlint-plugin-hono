@@ -31,7 +31,9 @@ app.get('/users/:userId/posts/:postId', (c) => {
 
 ## What the rule checks
 
-An optional marker or a pattern does not change the parameter name. For example, `:id` and `:id?` both declare `id`.
+An optional marker or a pattern does not change the parameter name. For example, `:id`, `:id?` and `:id{[0-9]+}?` all declare `id`.
+
+The rule includes parameters from a static `basePath()`. For example, the base path `/org/:id` and the route `/users/:id` declare `id` twice.
 
 The rule checks static paths, including arrays of paths in `app.on()`. It reports each repeated name once per path.
 

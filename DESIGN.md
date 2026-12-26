@@ -53,7 +53,7 @@ The modules in `src/analysis/` share these tasks:
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | `ast.ts`       | Identify method calls, read static strings and remove type assertions from expressions for analysis. |
 | `scope.ts`     | Find variable declarations, initial values and assignments.                                          |
-| `instances.ts` | Identify Hono instances and follow method chains to the original instance.                           |
+| `instances.ts` | Identify Hono instances and follow method chains and aliases to find static base paths.              |
 | `routes.ts`    | Identify route methods and find the arguments that contain paths.                                    |
 | `handlers.ts`  | Find handler functions in arguments and local declarations.                                          |
 | `paths.ts`     | Split paths into segments and expand optional parameters.                                            |
@@ -84,14 +84,14 @@ For `app.on(method, path, handler)`, the second argument gives the path. Other r
 The plugin handles three path operations locally:
 
 - **Split paths.** Keep `/` inside a parameter pattern. For example, `/:id{x/y}/@4` contains the pattern `x/y` and the literal segment `@4`.
-- **Read parameter names.** Do not compile regular expressions from route paths. An incomplete pattern must not stop the check.
+- **Read parameter names.** Include parameters from static base paths. The segments `:id`, `:id?` and `:id{[0-9]+}?` have the same name. Do not compile regular expressions from route paths. An incomplete pattern must not stop the check.
 - **Expand optional parameters.** For `/users/:id?`, check both `/users` and `/users/:id`. Hono 5 does not export its helper for this operation.
 
 ### Duplicate routes
 
 `no-duplicate-routes` keeps a table of routes in registration order. Calls to `basePath()` share the table of the original app.
 
-For each path, the rule checks the specified method and `ALL`. It reports the earliest matching registration. Middleware does not prevent a later handler from using the same path.
+For each path, the rule checks the specified method and `ALL`. Keep trailing slashes in registration keys. Hono applies `strict: false` to the request path, not the registration. For an optional route, the rule reports the earliest match only if earlier registrations cover every path. Middleware does not prevent a later handler from using the same path.
 
 When `app.route()` mounts another app, the rule compares its routes only with registrations that precede the mount. This limit also applies when both apps share a table.
 
@@ -104,11 +104,12 @@ Two fixes in the same pass must not introduce a name conflict in overlapping sco
 
 Run `pnpm check` before you submit a change. The command checks the generated files, formatting, lint results and types. It then builds the package and runs these tests:
 
-| Test file               | What the test checks                                                                                  |
-| ----------------------- | ----------------------------------------------------------------------------------------------------- |
-| `test/rules.test.ts`    | Valid and invalid examples, messages, source locations and the exact text after each fix              |
-| `test/cli.test.mjs`     | Rule options for each file, both presets, severity levels, route order, fixes and state between files |
-| `test/package.test.mjs` | Installation from a local archive, both presets, a fix, ES module imports and TypeScript declarations |
+| Test file                  | What the test checks                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `test/rules.test.ts`       | Valid and invalid examples, messages, source locations and the exact text after each fix              |
+| `test/cli.test.mjs`        | Rule options for each file, both presets, severity levels, route order, fixes and state between files |
+| `test/properties.test.mjs` | Generated inputs for type assertions and comment lengths, and routing checks against Hono             |
+| `test/package.test.mjs`    | Installation from a local archive, both presets, a fix, ES module imports and TypeScript declarations |
 
 Vite finds the `cases.ts` files for the rule tests and the command-line tests. To test one rule, run `pnpm exec vitest run test/rules.test.ts -t max-chain`. Replace `max-chain` with the rule ID.
 

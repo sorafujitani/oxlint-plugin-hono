@@ -1,5 +1,5 @@
 import type { CreateOnceRule, Variable } from '@oxlint/plugins';
-import { isMethodCall } from '../../analysis/ast';
+import { getStaticString, isMethodCall, unwrapTypeAssertions } from '../../analysis/ast';
 import { isNewHono } from '../../analysis/instances';
 import { HANDLER_METHODS } from '../../analysis/routes';
 import { findVariable } from '../../analysis/scope';
@@ -28,17 +28,19 @@ export const globalMiddlewarePlacement: CreateOnceRule = {
       before: reset,
       after: reset,
       VariableDeclarator(node) {
-        if (node.init && isNewHono(node.init) && node.id.type === 'Identifier') {
+        if (
+          node.init &&
+          isNewHono(unwrapTypeAssertions(node.init)) &&
+          node.id.type === 'Identifier'
+        ) {
           const [variable] = context.sourceCode.getDeclaredVariables(node);
           if (variable) honoInstances.set(variable, false);
         }
       },
       CallExpression(node) {
-        if (!isMethodCall(node) || node.callee.object.type !== 'Identifier') {
-          return;
-        }
-
-        const object = node.callee.object;
+        if (!isMethodCall(node)) return;
+        const object = unwrapTypeAssertions(node.callee.object);
+        if (object.type !== 'Identifier') return;
         const variable = findVariable(context.sourceCode.getScope(object), object.name);
         if (!variable) return;
         const routeDefined = honoInstances.get(variable);
@@ -47,15 +49,18 @@ export const globalMiddlewarePlacement: CreateOnceRule = {
         const propertyName = node.callee.property.name;
 
         if (propertyName === 'use') {
-          const firstArg = node.arguments[0];
-          const isGlobal = firstArg?.type !== 'Literal' || firstArg.value === '*';
+          const path = getStaticString(node.arguments[0]);
+          const isGlobal = path === null || path === '*' || path === '/*';
           if (isGlobal && routeDefined) {
             context.report({
               node,
               messageId: 'placeMiddlewareBeforeRoutes',
             });
           }
-        } else if (HANDLER_METHODS.has(propertyName)) {
+        } else if (
+          HANDLER_METHODS.has(propertyName) &&
+          !(node.arguments.length === 1 && getStaticString(node.arguments[0]) !== null)
+        ) {
           honoInstances.set(variable, true);
         }
       },

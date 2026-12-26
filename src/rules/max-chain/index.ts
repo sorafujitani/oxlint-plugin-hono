@@ -1,7 +1,6 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { isTypeWrapper, unwrapTypeAssertions, type Identifier } from '../../analysis/ast';
-import { isHonoMethodCall, isNewHono, isSameInstanceCall } from '../../analysis/instances';
-import { getConstInitializer, getSingleDefinition } from '../../analysis/scope';
+import { withTypeWrappers, unwrapTypeAssertions, type Identifier } from '../../analysis/ast';
+import { getInstanceInfo, isSameInstanceCall } from '../../analysis/instances';
 import { limitSchema, type LimitOptions } from '../../options';
 
 export const maxChain: CreateOnceRule = {
@@ -21,29 +20,15 @@ export const maxChain: CreateOnceRule = {
   createOnce(context) {
     let max: number;
 
-    function isHonoExpr(expr: ESTree.Node, depth = 0): boolean {
-      if (depth > 20) return false;
-      const node = unwrapTypeAssertions(expr);
-      if (isNewHono(node)) return true;
-      if (node.type === 'Identifier') {
-        const init = getConstInitializer(getSingleDefinition(context, node));
-        return !!init && isHonoExpr(init, depth + 1);
-      }
-      return isHonoMethodCall(node) && isHonoExpr(node.callee.object, depth + 1);
-    }
-
     return {
       before() {
         max = (context.options[0] as LimitOptions).max;
       },
       CallExpression(node) {
-        let top: ESTree.Node = node;
-        while (isTypeWrapper(top.parent)) {
-          top = top.parent;
-        }
+        const top = withTypeWrappers(node);
         const parent = top.parent;
         if (
-          parent.type === 'MemberExpression' &&
+          parent?.type === 'MemberExpression' &&
           parent.object === top &&
           isSameInstanceCall(parent.parent)
         ) {
@@ -58,7 +43,7 @@ export const maxChain: CreateOnceRule = {
         }
         if (calls.length <= max) return;
 
-        if (!isHonoExpr(current)) return;
+        if (!getInstanceInfo(context, current).isHono) return;
 
         context.report({
           node: calls[calls.length - 1 - max],

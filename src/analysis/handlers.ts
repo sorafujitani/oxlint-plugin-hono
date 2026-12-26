@@ -1,5 +1,5 @@
 import type { ESTree, Context } from '@oxlint/plugins';
-import { isMethodCall, type Identifier } from './ast';
+import { isMethodCall, unwrapTypeAssertions, type Identifier } from './ast';
 import { HANDLER_METHODS } from './routes';
 import { getConstInitializer, getSingleDefinition } from './scope';
 
@@ -24,24 +24,21 @@ export function getContextFunction(context: Context, identifier: Identifier) {
 const resolved = new WeakMap<ESTree.CallExpression, FunctionNode[]>();
 const empty: FunctionNode[] = [];
 
+export function resolveHandler(context: Context, node: ESTree.Node): FunctionNode | null {
+  const arg = unwrapTypeAssertions(node);
+  if (isFunctionNode(arg)) return arg;
+  if (arg.type !== 'Identifier') return null;
+  const def = getSingleDefinition(context, arg);
+  if (def?.type === 'FunctionName') return isFunctionNode(def.node) ? def.node : null;
+  const init = getConstInitializer(def);
+  const fn = init && unwrapTypeAssertions(init);
+  return isFunctionNode(fn) ? fn : null;
+}
+
 export function createHandlerResolver(context: Context) {
-  function resolveIdentifier(node: Identifier): FunctionNode | null {
-    const def = getSingleDefinition(context, node);
-    if (def?.type === 'FunctionName') {
-      return isFunctionNode(def.node) ? def.node : null;
-    }
-    const init = getConstInitializer(def);
-    return isFunctionNode(init) ? init : null;
-  }
-
-  function toFunction(arg: ESTree.Node): FunctionNode | null {
-    if (isFunctionNode(arg)) return arg;
-    if (arg.type === 'Identifier') return resolveIdentifier(arg);
-    return null;
-  }
-
-  function toHandlers(arg: ESTree.Node): FunctionNode[] {
-    const fn = toFunction(arg);
+  function toHandlers(node: ESTree.Node): FunctionNode[] {
+    const arg = unwrapTypeAssertions(node);
+    const fn = resolveHandler(context, arg);
     if (fn) return [fn];
     if (arg.type === 'CallExpression') {
       return arg.arguments.flatMap(toHandlers);
@@ -53,7 +50,7 @@ export function createHandlerResolver(context: Context) {
     if (!isMethodCall(node) || !HANDLER_METHODS.has(node.callee.property.name)) return null;
     const callee = node.callee;
     const args = node.arguments;
-    const isHandler = (arg: ESTree.Argument) => toFunction(arg) !== null;
+    const isHandler = (arg: ESTree.Argument) => resolveHandler(context, arg) !== null;
 
     if (callee.property.name === 'on') {
       if (args.length < 3 || isHandler(args[0]) || isHandler(args[1])) {
@@ -64,7 +61,7 @@ export function createHandlerResolver(context: Context) {
 
     if (args.length >= 2 && !isHandler(args[0])) return args.slice(1);
 
-    const receiver = callee.object;
+    const receiver = unwrapTypeAssertions(callee.object);
     if (receiver.type === 'CallExpression' && getHandlerArgs(receiver)) {
       return args;
     }

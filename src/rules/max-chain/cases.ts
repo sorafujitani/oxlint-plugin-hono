@@ -5,6 +5,7 @@ const gets = (n: number) =>
 
 export default {
   valid: [
+    "const a = b; const b = a; a.get('/', h).post('/', h);",
     `const app = new Hono()${gets(8)};`,
     `
       const users = new Hono().basePath('/users')${gets(5)};
@@ -26,6 +27,10 @@ export default {
     },
   ],
   invalid: [
+    {
+      code: `const a0 = new Hono(); ${Array.from({ length: 25 }, (_, i) => `const a${i + 1} = a${i};`).join(' ')} a25${gets(9)};`,
+      errors: [{ messageId: 'tooLongChain' }],
+    },
     {
       code: `const app = new Hono()${gets(9)};`,
       errors: [{ messageId: 'tooLongChain', data: { count: 9, max: 8 } }],

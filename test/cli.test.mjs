@@ -124,7 +124,7 @@ test('route conflicts use registration order and the pre-mount snapshot', () => 
     writeFileSync(
       join(cwd, 'app.ts'),
       `const app = new Hono({strict: false});
-app.get('/u/:name/', h);
+app.get('/u/:name', h);
 app.all('/u', h);
 app.get('/u/:value?', h);
 app.on(['GET','ALL'], ['/u', '/m'], h);

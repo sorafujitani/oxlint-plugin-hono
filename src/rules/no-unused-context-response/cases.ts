@@ -2,6 +2,8 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    'async function read(response: Response) { response.json(); }',
+    'function read(req: Request) { req.text(); }',
     "app.get('/', c => { { const c = other; c.json(); } return c.text('ok'); });",
     `
       const app = new Hono();
@@ -48,6 +50,13 @@ export default {
     `,
   ],
   invalid: [
+    {
+      code: "app.get('/', c => { c.body('ok'); c.notFound(); });",
+      errors: [
+        { messageId: 'unusedContextResponse', data: { methodName: 'c.body()' } },
+        { messageId: 'unusedContextResponse', data: { methodName: 'c.notFound()' } },
+      ],
+    },
     {
       code: `
         app.get('/', (c) => {

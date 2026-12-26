@@ -1,12 +1,24 @@
-import type { CreateOnceRule, ESTree, Variable } from '@oxlint/plugins';
+import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { METHOD_NAME_ALL } from 'hono/router';
 import { mergePath } from 'hono/utils/url';
-import { getStaticString } from '../../analysis/ast';
-import { isInlineFunction } from '../../analysis/handlers';
-import { isHonoMethodCall, isNewHono } from '../../analysis/instances';
+import {
+  argumentItems,
+  getStaticString,
+  isTypeWrapper,
+  unwrapTypeAssertions,
+  type MethodCall,
+} from '../../analysis/ast';
+import { isInlineFunction, resolveHandler } from '../../analysis/handlers';
+import {
+  getBasePath,
+  getInstanceKey,
+  isHonoMethodCall,
+  isNewHono,
+  type InstanceKey,
+} from '../../analysis/instances';
 import { expandOptionalParameter, PARAM_SEGMENT, splitRoutingPath } from '../../analysis/paths';
 import { ROUTE_METHODS } from '../../analysis/routes';
-import { findVariable, isReassigned } from '../../analysis/scope';
+import { isReassigned } from '../../analysis/scope';
 
 const UNCONDITIONAL_PARENTS = new Set<string>([
   'CallExpression',
@@ -16,9 +28,6 @@ const UNCONDITIONAL_PARENTS = new Set<string>([
   'VariableDeclaration',
   'ExportNamedDeclaration',
   'ExportDefaultDeclaration',
-  'TSAsExpression',
-  'TSNonNullExpression',
-  'TSSatisfiesExpression',
   'AwaitExpression',
   'ChainExpression',
 ]);
@@ -31,7 +40,6 @@ type RouteEntry = {
 };
 
 type RouteTable = {
-  strict: boolean;
   entries: RouteEntry[];
   /** Method → normalized path → first non-middleware registration index. */
   first: Map<string, Map<string, number>>;
@@ -45,34 +53,35 @@ type InstanceRef = {
   lastMethods: Set<string>;
 };
 
-function matchKey(path: string, strict: boolean): string {
-  let key = splitRoutingPath(path)
+function createRef(table: RouteTable, prefix: string | null): InstanceRef {
+  return { table, prefix, path: '/', lastMethods: new Set() };
+}
+
+function setPath(ref: InstanceRef, path: string | null) {
+  ref.path = path;
+  ref.lastMethods.clear();
+}
+
+function matchKey(path: string): string {
+  return splitRoutingPath(path)
     .map((segment) => {
       const match = PARAM_SEGMENT.exec(segment);
       if (!match) return segment;
-      const optional = match[1].endsWith('?') ? '?' : '';
-      return `:${match[2] ?? ''}${optional}`;
+      return `:${match[2] ?? ''}${match[3] ?? ''}`;
     })
     .join('/');
-
-  if (!strict && key.length > 1 && key.endsWith('/')) {
-    key = key.slice(0, -1);
-  }
-  return key;
 }
 
-function startsWithHandler(args: ESTree.Argument[]): boolean {
+// Only an omitted path (undefined) can default to the current path or the wildcard for use().
+// A dynamic path (null) makes the current path unknown.
+function routePath(args: ESTree.Argument[]): string | null | undefined {
   const first = args[0];
-  if (!first || getStaticString(first) !== null) return false;
-  return isInlineFunction(first) || first.type === 'CallExpression' || args.length === 1;
-}
-
-function reportTarget(node: ESTree.CallExpression): ESTree.Node {
-  return node.callee.type === 'MemberExpression' ? node.callee.property : node;
-}
-
-function hasMiddlewareLikeHandler(handlers: ESTree.Node[]): boolean {
-  return handlers.some((handler) => isInlineFunction(handler) && handler.params.length >= 2);
+  const path = getStaticString(first);
+  if (!first || path !== null) return path;
+  const value = unwrapTypeAssertions(first);
+  if (args.length === 1 || isInlineFunction(value) || value.type === 'CallExpression')
+    return undefined;
+  return null;
 }
 
 function getHome(node: ESTree.Node): ESTree.Node {
@@ -95,7 +104,7 @@ function runsUnconditionallyIn(node: ESTree.Node, home: ESTree.Node): boolean {
   let current = node.parent;
   while (current) {
     if (current === home) return true;
-    if (!UNCONDITIONAL_PARENTS.has(current.type)) return false;
+    if (!UNCONDITIONAL_PARENTS.has(current.type) && !isTypeWrapper(current)) return false;
     current = current.parent;
   }
   return false;
@@ -113,37 +122,20 @@ export const noDuplicateRoutes: CreateOnceRule = {
       duplicateRoute:
         "'{{method}} {{path}}' is already registered on line {{line}}. The handler registered here is unreachable.",
       shadowedByAll:
-        "'{{method}} {{path}}' is unreachable because 'all()' already handles '{{path}}' on line {{line}}.",
+        "'{{method}} {{path}}' is unreachable because an earlier handler covers all methods on line {{line}}.",
       duplicateMountedRoute:
         "Mounting at '{{mountPath}}' registers '{{method}} {{path}}', which is already registered on line {{line}}.",
     },
   },
 
   createOnce(context) {
-    const nodeRefs = new Map<ESTree.Node, InstanceRef>();
-    const variableRefs = new Map<Variable, InstanceRef>();
+    const refs = new Map<InstanceKey, InstanceRef>();
 
-    function resolveRef(node: ESTree.Node): InstanceRef | undefined {
-      const direct = nodeRefs.get(node);
-      if (direct) return direct;
-
-      if (
-        node.type === 'TSNonNullExpression' ||
-        node.type === 'TSAsExpression' ||
-        node.type === 'TSSatisfiesExpression'
-      ) {
-        return resolveRef(node.expression);
-      }
-
-      if (node.type === 'Identifier') {
-        const variable = findVariable(context.sourceCode.getScope(node), node.name);
-        return variable ? variableRefs.get(variable) : undefined;
-      }
-
-      return undefined;
+    function resolveRef(receiver: ESTree.Node) {
+      return refs.get(getInstanceKey(context, receiver));
     }
 
-    // The earliest matching registration wins across all expansions and methods.
+    // Report the earliest conflict only if every expansion is already covered.
     function register(
       table: RouteTable,
       entry: RouteEntry,
@@ -159,21 +151,24 @@ export const noDuplicateRoutes: CreateOnceRule = {
 
       const index = table.entries.length;
       let earliest = limit;
+      let covered = true;
       for (const expanded of expandOptionalParameter(path)) {
-        const key = matchKey(expanded, table.strict);
+        const key = matchKey(expanded);
         const previous = specific?.get(key);
-        earliest = Math.min(earliest, previous ?? limit, all?.get(key) ?? limit);
+        const first = Math.min(previous ?? limit, all?.get(key) ?? limit);
+        if (first >= limit) covered = false;
+        earliest = Math.min(earliest, first);
         if (!middlewareLike && previous === undefined) specific!.set(key, index);
       }
       table.entries.push(entry);
-      return earliest < limit ? table.entries[earliest] : undefined;
+      return covered && earliest < limit ? table.entries[earliest] : undefined;
     }
 
     function addRoute(
       ref: InstanceRef,
       method: string,
       path: string,
-      node: ESTree.CallExpression,
+      node: MethodCall,
       middlewareLike: boolean,
     ) {
       if (ref.prefix === null) return;
@@ -182,12 +177,12 @@ export const noDuplicateRoutes: CreateOnceRule = {
       const conflict = register(ref.table, {
         method,
         path: fullPath,
-        line: reportTarget(node).loc.start.line,
+        line: node.callee.property.loc.start.line,
         middlewareLike,
       });
       if (conflict) {
         context.report({
-          node: reportTarget(node),
+          node: node.callee.property,
           messageId:
             conflict.method === METHOD_NAME_ALL && method !== METHOD_NAME_ALL
               ? 'shadowedByAll'
@@ -197,60 +192,58 @@ export const noDuplicateRoutes: CreateOnceRule = {
       }
     }
 
-    function handleRouteMethod(ref: InstanceRef, node: ESTree.CallExpression, name: string) {
-      const method = name.toUpperCase();
-      const [first, ...rest] = node.arguments;
-      let handlers: ESTree.Node[];
-      let path: string | null;
-
-      if (startsWithHandler(node.arguments)) {
-        // A repeated method without a path continues the existing handler chain.
-        path = ref.path;
-        if (path === null || ref.lastMethods.has(method)) return;
-        handlers = node.arguments;
-      } else {
-        path = getStaticString(first);
-        ref.path = path;
-        ref.lastMethods = new Set();
-        if (path === null) return;
-        handlers = rest;
-      }
-
-      addRoute(ref, method, path, node, hasMiddlewareLikeHandler(handlers));
-      ref.lastMethods.add(method);
+    function lastHandler(node: MethodCall) {
+      const last = node.arguments.at(-1);
+      return last && resolveHandler(context, last);
     }
 
-    function handleOn(ref: InstanceRef, node: ESTree.CallExpression) {
-      const [methodArg, pathArg, ...handlers] = node.arguments;
+    function isMiddleware(node: MethodCall): boolean {
+      const fn = lastHandler(node);
+      return !!fn && fn.params.length >= 2;
+    }
 
-      const methodNodes = methodArg?.type === 'ArrayExpression' ? methodArg.elements : [methodArg];
-      const pathNodes = pathArg?.type === 'ArrayExpression' ? pathArg.elements : [pathArg];
+    function handleRouteMethod(ref: InstanceRef, node: MethodCall) {
+      const method = node.callee.property.name.toUpperCase();
+      const path = routePath(node.arguments);
+      if (path === undefined) {
+        if (ref.lastMethods.has(method)) return;
+      } else {
+        setPath(ref, path);
+        if (node.arguments.length < 2) return;
+      }
 
-      const methods = methodNodes.map(
-        (m) => getStaticString(m ?? undefined)?.toUpperCase() ?? null,
-      );
-      const paths = pathNodes.map((p) => getStaticString(p ?? undefined));
+      if (ref.path === null) return;
+      const middlewareLike = isMiddleware(node);
+      addRoute(ref, method, ref.path, node, middlewareLike);
+      if (!middlewareLike) ref.lastMethods.add(method);
+    }
 
-      ref.lastMethods = new Set();
-      ref.path = paths[paths.length - 1] ?? null;
+    function handleOn(ref: InstanceRef, node: MethodCall) {
+      const [methodArg, pathArg] = node.arguments;
+      const paths = argumentItems(pathArg).map(getStaticString);
+      setPath(ref, paths.at(-1) ?? null);
+      if (node.arguments.length < 3) return;
 
-      if (handlers.length === 0) return;
-      const middlewareLike = hasMiddlewareLikeHandler(handlers);
-
+      const methods = argumentItems(methodArg).map((m) => getStaticString(m)?.toUpperCase());
+      const middlewareLike = isMiddleware(node);
       for (const path of paths) {
         if (path === null) continue;
         for (const method of methods) {
-          if (method !== null) addRoute(ref, method, path, node, middlewareLike);
+          if (method !== undefined) addRoute(ref, method, path, node, middlewareLike);
         }
       }
     }
 
-    function handleUse(ref: InstanceRef, node: ESTree.CallExpression) {
-      ref.lastMethods = new Set();
-      ref.path = startsWithHandler(node.arguments) ? '*' : getStaticString(node.arguments[0]);
+    function handleUse(ref: InstanceRef, node: MethodCall) {
+      const path = routePath(node.arguments);
+      setPath(ref, path === undefined ? '*' : path);
+      if (path === undefined || path === null || node.arguments.length < 2) return;
+      // Unknown middleware may continue the request. Only index a known terminal handler.
+      const fn = lastHandler(node);
+      if (fn && fn.params.length < 2) addRoute(ref, METHOD_NAME_ALL, path, node, false);
     }
 
-    function handleRoute(ref: InstanceRef, node: ESTree.CallExpression) {
+    function handleRoute(ref: InstanceRef, node: MethodCall) {
       const [pathArg, subArg] = node.arguments;
       const mountPath = getStaticString(pathArg);
       if (mountPath === null || ref.prefix === null || !subArg) return;
@@ -274,7 +267,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
         if (conflict && !reported.has(reportKey)) {
           reported.add(reportKey);
           context.report({
-            node: reportTarget(node),
+            node: node.callee.property,
             messageId: 'duplicateMountedRoute',
             data: {
               mountPath,
@@ -288,8 +281,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
     }
 
     function reset() {
-      nodeRefs.clear();
-      variableRefs.clear();
+      refs.clear();
     }
 
     return {
@@ -298,26 +290,8 @@ export const noDuplicateRoutes: CreateOnceRule = {
       NewExpression(node) {
         if (!isNewHono(node)) return;
 
-        const options = node.arguments[0];
-        const strict = !(
-          options?.type === 'ObjectExpression' &&
-          options.properties.some(
-            (property) =>
-              property.type === 'Property' &&
-              !property.computed &&
-              property.key.type === 'Identifier' &&
-              property.key.name === 'strict' &&
-              property.value.type === 'Literal' &&
-              property.value.value === false,
-          )
-        );
-
-        nodeRefs.set(node, {
-          table: { strict, entries: [], first: new Map(), home: getHome(node) },
-          prefix: '/',
-          path: '/',
-          lastMethods: new Set(),
-        });
+        const table: RouteTable = { entries: [], first: new Map(), home: getHome(node) };
+        refs.set(node, createRef(table, '/'));
       },
 
       'CallExpression:exit'(node: ESTree.CallExpression) {
@@ -327,28 +301,21 @@ export const noDuplicateRoutes: CreateOnceRule = {
         if (!ref) return;
 
         if (!runsUnconditionallyIn(node, ref.table.home)) {
-          ref.path = null;
-          ref.lastMethods = new Set();
+          setPath(ref, null);
           return;
         }
 
         if (name === 'basePath') {
-          const path = getStaticString(node.arguments[0]);
-          nodeRefs.set(node, {
-            table: ref.table,
-            prefix: path === null || ref.prefix === null ? null : mergePath(ref.prefix, path),
-            path: '/',
-            lastMethods: new Set(),
-          });
+          refs.set(node, createRef(ref.table, getBasePath(ref.prefix, node)));
           return;
         }
 
-        if (ROUTE_METHODS.has(name)) handleRouteMethod(ref, node, name);
+        if (ROUTE_METHODS.has(name)) handleRouteMethod(ref, node);
         else if (name === 'on') handleOn(ref, node);
         else if (name === 'use') handleUse(ref, node);
         else if (name === 'route') handleRoute(ref, node);
 
-        nodeRefs.set(node, ref);
+        refs.set(node, ref);
       },
 
       'VariableDeclarator:exit'(node: ESTree.VariableDeclarator) {
@@ -358,7 +325,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
         if (!ref) return;
 
         for (const variable of context.sourceCode.getDeclaredVariables(node)) {
-          if (!isReassigned(variable, node.id)) variableRefs.set(variable, ref);
+          if (!isReassigned(variable, node.id)) refs.set(variable, ref);
         }
       },
     };

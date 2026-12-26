@@ -30,7 +30,7 @@ app.get('/status', status);
 
 ## What the rule checks
 
-The rule checks line comments and block comments. It looks for code at the start of a comment line, not just an HTTP method or a path.
+The rule checks line comments and block comments. It skips JSDoc comments with an `@example` tag. It looks for code at the start of a comment line, not just an HTTP method or a path.
 
 You can keep a comment such as `// GET /status returns the current service state.`
 

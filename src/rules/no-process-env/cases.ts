@@ -37,6 +37,14 @@ export default {
   ],
   invalid: [
     {
+      code: "app.get('/', c => c.text((process as NodeJS.Process).env.VALUE));",
+      errors: [{ messageId: 'noProcessEnv' }],
+    },
+    {
+      code: "app.get('/', c => { const inner = c => c.text(process.env.X); return inner(c); });",
+      errors: [{ messageId: 'noProcessEnv' }],
+    },
+    {
       code: "const handler = c => { const inner = c => c.text('ok'); return c.text(process.env.VALUE); };",
       errors: [{ messageId: 'noProcessEnv' }],
     },

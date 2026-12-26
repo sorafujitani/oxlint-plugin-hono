@@ -32,7 +32,7 @@ app.get('/status', (c) => {
 
 ## What the rule checks
 
-The rule checks standalone calls to `json`, `text`, `html`, `redirect`, `body` and `notFound` on a function's first parameter.
+The rule checks standalone calls to `json`, `text`, `html`, `redirect`, `body` and `notFound` on a function's first parameter. It skips parameters with an explicit `Request` or `Response` type.
 
 You can also store the response or pass it to another function. The rule does not check whether the code eventually returns a stored response.
 

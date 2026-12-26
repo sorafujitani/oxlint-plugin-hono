@@ -42,7 +42,8 @@ export const maxLinesInHandler: CreateOnceRule = {
       for (const comment of context.sourceCode.getAllComments()) {
         const { start, end } = comment.loc;
         for (let line = start.line; line <= end.line; line++) {
-          const chars = remaining.get(line) ?? [...context.sourceCode.lines[line - 1]];
+          // Oxlint columns use UTF-16 code units, not Unicode code points.
+          const chars = remaining.get(line) ?? context.sourceCode.lines[line - 1].split('');
           const from = line === start.line ? start.column : 0;
           const to = line === end.line ? end.column : chars.length;
           for (let column = from; column < to; column++) chars[column] = ' ';

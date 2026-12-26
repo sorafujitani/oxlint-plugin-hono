@@ -32,8 +32,8 @@ app.get('/status', (c) => c.text('ok'));
 
 ## What the rule checks
 
-The rule tracks each variable that you initialize with `new Hono()`. It checks direct calls such as `app.use(logger())` and `app.use('*', logger())`.
+The rule tracks each variable that you initialize with `new Hono()`. It checks direct calls such as `app.use(logger())`, `app.use('*', logger())`, and `app.use('/*', logger())`.
 
-A literal path such as `'/admin/*'` limits the middleware to that path. The rule treats a nonliteral first argument as global.
+A static path such as `'/admin/*'` limits the middleware to that path. If the rule cannot determine a path, it treats the middleware as global.
 
 [All rules](../../../README.md#rules) · [More examples](./cases.ts) · [Implementation](./index.ts)

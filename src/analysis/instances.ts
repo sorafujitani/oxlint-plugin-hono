@@ -1,6 +1,8 @@
-import type { ESTree } from '@oxlint/plugins';
-import { isMethodCall, unwrapTypeAssertions, type MethodCall } from './ast';
+import type { Context, ESTree, Variable } from '@oxlint/plugins';
+import { mergePath } from 'hono/utils/url';
+import { getStaticString, isMethodCall, unwrapTypeAssertions, type MethodCall } from './ast';
 import { ROUTE_METHODS } from './routes';
+import { findVariable, isReassigned } from './scope';
 
 const INSTANCE_METHODS = new Set([
   ...ROUTE_METHODS,
@@ -37,4 +39,57 @@ export function getInstanceRoot(init: ESTree.Expression): ESTree.Node {
     current = unwrapTypeAssertions(current.callee.object);
   }
   return current;
+}
+
+export type InstanceKey = ESTree.Node | Variable;
+
+export function getInstanceKey(context: Context, receiver: ESTree.Node): InstanceKey {
+  const node = unwrapTypeAssertions(receiver);
+  if (node.type !== 'Identifier') return node;
+  return findVariable(context.sourceCode.getScope(node), node.name) ?? node;
+}
+
+export function getBasePath(prefix: string | null, node: MethodCall): string | null {
+  if (prefix === null) return null;
+  const path = getStaticString(node.arguments[0]);
+  return path === null ? null : mergePath(prefix, path);
+}
+
+type InstanceInfo = { isHono: boolean; prefix: string | null };
+
+const instances = new WeakMap<InstanceKey, InstanceInfo>();
+const unknown = { isHono: false, prefix: null };
+
+// Parameter checks can use a local path without proof of a Hono constructor.
+// Renaming a variable requires that proof, even when the base path is static.
+function resolveInstance(context: Context, key: InstanceKey): InstanceInfo {
+  if ('defs' in key) {
+    const def = key.defs.length === 1 ? key.defs[0] : null;
+    if (
+      def?.type !== 'Variable' ||
+      def.node.type !== 'VariableDeclarator' ||
+      def.node.id.type !== 'Identifier' ||
+      !def.node.init
+    ) {
+      return { isHono: false, prefix: '/' };
+    }
+    return isReassigned(key, def.node.id) ? unknown : getInstanceInfo(context, def.node.init);
+  }
+
+  if (!isHonoMethodCall(key)) return { isHono: isNewHono(key), prefix: '/' };
+  const info = getInstanceInfo(context, key.callee.object);
+  return key.callee.property.name === 'basePath'
+    ? { isHono: info.isHono, prefix: getBasePath(info.prefix, key) }
+    : info;
+}
+
+export function getInstanceInfo(context: Context, receiver: ESTree.Node): InstanceInfo {
+  const key = getInstanceKey(context, receiver);
+  const cached = instances.get(key);
+  if (cached) return cached;
+
+  instances.set(key, unknown); // Break cycles in aliases.
+  const info = resolveInstance(context, key);
+  instances.set(key, info);
+  return info;
 }

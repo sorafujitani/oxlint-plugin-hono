@@ -1,7 +1,7 @@
-import type { CreateOnceRule, ESTree, Variable, FixFn } from '@oxlint/plugins';
-import { getStaticString, unwrapTypeAssertions, type Identifier } from '../../analysis/ast';
-import { getInstanceRoot, isHonoMethodCall, isNewHono } from '../../analysis/instances';
-import { findVariable, isReassigned } from '../../analysis/scope';
+import type { CreateOnceRule, ESTree, FixFn } from '@oxlint/plugins';
+import { getStaticString, type Identifier } from '../../analysis/ast';
+import { getInstanceInfo, getInstanceRoot, isHonoMethodCall } from '../../analysis/instances';
+import { findVariable } from '../../analysis/scope';
 import { nameSchema, type NameOptions } from '../../options';
 
 const RESERVED_WORDS = new Set([
@@ -55,7 +55,7 @@ const RESERVED_WORDS = new Set([
   'eval',
 ]);
 
-const IDENTIFIER_PATTERN = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
+const IDENTIFIER_PATTERN = /^[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*$/u;
 
 function isShorthandValue(identifier: ESTree.Node): boolean {
   let value: ESTree.Node = identifier;
@@ -121,30 +121,6 @@ export const basepathVariableName: CreateOnceRule = {
       return names;
     }
 
-    function isHonoInstance(node: ESTree.Node, seen: Set<Variable>): boolean {
-      const value = unwrapTypeAssertions(node);
-
-      if (isNewHono(value)) return true;
-      if (isHonoMethodCall(value)) return isHonoInstance(value.callee.object, seen);
-      if (value.type !== 'Identifier') return false;
-
-      const variable = findVariable(context.sourceCode.getScope(value), value.name);
-      if (!variable || seen.has(variable) || variable.defs.length !== 1) return false;
-      const def = variable.defs[0];
-      if (
-        def.type !== 'Variable' ||
-        def.node.type !== 'VariableDeclarator' ||
-        def.node.id.type !== 'Identifier' ||
-        !def.node.init
-      ) {
-        return false;
-      }
-      if (isReassigned(variable, def.node.id)) return false;
-
-      seen.add(variable);
-      return isHonoInstance(def.node.init, seen);
-    }
-
     function buildFix(
       declarator: ESTree.VariableDeclarator,
       id: Identifier,
@@ -161,6 +137,13 @@ export const basepathVariableName: CreateOnceRule = {
       if (
         variable.references.some(
           (reference) => reference.identifier.parent?.type === 'ExportSpecifier',
+        ) ||
+        // Type-only exports can remain unresolved because the binding is a value.
+        variable.scope.through.some(
+          ({ from, identifier }) =>
+            from === variable.scope &&
+            identifier.name === id.name &&
+            identifier.parent?.type === 'ExportSpecifier',
         )
       ) {
         return undefined;
@@ -183,10 +166,12 @@ export const basepathVariableName: CreateOnceRule = {
         ...variable.references.map((reference) => reference.identifier),
       ]);
 
+      // The declaration range can include a type annotation, and escapes change the source length.
+      const nameToken = context.sourceCode.getFirstToken(id);
+      if (!nameToken) return undefined;
       const replacements = [...identifiers]
         .map((identifier) => {
-          const start = identifier.range[0];
-          const end = start + identifier.name.length;
+          const [start, end] = identifier === id ? nameToken.range : identifier.range;
           const text = isShorthandValue(identifier) ? `${identifier.name}: ${expected}` : expected;
           return { start, end, text };
         })
@@ -224,7 +209,7 @@ export const basepathVariableName: CreateOnceRule = {
           basePathCall.arguments.length !== 1
         )
           return;
-        if (!isHonoInstance(basePathCall.callee.object, new Set())) return;
+        if (!getInstanceInfo(context, basePathCall.callee.object).isHono) return;
 
         const path = getStaticString(basePathCall.arguments[0]);
         if (path === null) return;

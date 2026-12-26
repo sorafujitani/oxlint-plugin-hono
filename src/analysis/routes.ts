@@ -1,6 +1,12 @@
 import type { Context, ESTree } from '@oxlint/plugins';
 import { METHODS, METHOD_NAME_ALL_LOWERCASE } from 'hono/router';
-import { getStaticString, isMethodCall, unwrapTypeAssertions } from './ast';
+import {
+  argumentItems,
+  getStaticString,
+  isMethodCall,
+  type MethodCall,
+  unwrapTypeAssertions,
+} from './ast';
 import { getConstInitializer, getSingleDefinition } from './scope';
 
 export const ROUTE_METHODS = new Set<string>([...METHODS, METHOD_NAME_ALL_LOWERCASE]);
@@ -8,6 +14,10 @@ export const ROUTE_METHODS = new Set<string>([...METHODS, METHOD_NAME_ALL_LOWERC
 // Handler checks also inspect unverified receivers, where query() is often unrelated to Hono.
 export const HANDLER_METHODS = new Set([...ROUTE_METHODS, 'on']);
 HANDLER_METHODS.delete('query');
+
+export function getPathArgument(call: MethodCall) {
+  return call.arguments[call.callee.property.name === 'on' ? 1 : 0];
+}
 
 const NON_HANDLER_TYPES = new Set<string>([
   'Literal',
@@ -42,9 +52,7 @@ export function pathVisitor(context: Context, check: (node: ESTree.Node, path: s
       const path = getStaticString(args[0]);
       if (path !== null && canBeHandler(args[1])) check(args[0], path);
     } else if (name === 'on' && args.length >= 3 && canBeHandler(args[2])) {
-      const path = args[1];
-      if (path.type === 'ArrayExpression') path.elements.forEach(visit);
-      else visit(path);
+      argumentItems(args[1]).forEach(visit);
     } else if (name === 'basePath' && args.length === 1) {
       visit(args[0]);
     }

@@ -34,7 +34,7 @@ app.get('/missing', () => {
 
 ## What the rule checks
 
-The rule checks `throw new Error(...)` with one string literal. It compares the message with known HTTP error phrases without regard to case.
+The rule checks `throw new Error(...)` with one static string. It skips local definitions of `Error`. It compares the message with known HTTP error phrases without regard to case.
 
 The rule also checks code outside route handlers. It ignores computed messages and messages such as `Database connection failed`.
 

@@ -35,9 +35,10 @@ app.get('/users/by-name/:name', findUserByName);
 The rule checks earlier registrations in the same file. It accounts for `all()`, `basePath()`, optional parameters and routes that you mount with `route()`.
 
 - An earlier `app.all('/status', handler)` can hide a later `app.get('/status', handler)`.
-- The path `/users/:id?` also matches `/users`.
-- With `strict: false`, the rule treats `/users` and `/users/` as the same path.
+- The path `/users/:id?` also matches `/users`. If you register `/users` first, the optional route can still handle `/users/42`.
+  The rule reports the optional route only if earlier registrations cover all its paths.
+- The rule keeps `/users` and `/users/` separate. With `strict: false`, Hono removes one trailing slash from the request path, not from the registered path. A request for `/users//` can still reach `/users/`.
 
-The rule treats an inline function with two or more parameters as middleware. It does not assume that this function ends the request.
+The rule checks the last handler in a registration. It treats a local function with two or more parameters as middleware. A path without a handler does not register a route.
 
 [All rules](../../../README.md#rules) · [More examples](./cases.ts) · [Implementation](./index.ts)

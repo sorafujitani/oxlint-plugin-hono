@@ -8,6 +8,13 @@ type TypeWrapper =
   | ESTree.TSNonNullExpression
   | ESTree.TSTypeAssertion;
 
+export function typeName(type: ESTree.TSType | null | undefined) {
+  if (type?.type !== 'TSTypeReference') return null;
+  const name = type.typeName;
+  if (name.type === 'TSQualifiedName') return name.right.name;
+  return name.type === 'Identifier' ? name.name : null;
+}
+
 export function isTypeWrapper(node: ESTree.Node): node is TypeWrapper {
   return (
     node.type === 'TSAsExpression' ||
@@ -25,6 +32,19 @@ export function unwrapTypeAssertions(node: ESTree.Node): ESTree.Node {
   return current;
 }
 
+// Follow the same expression outwards when a rule starts at the inner node.
+export function withTypeWrappers(node: ESTree.Node): ESTree.Node {
+  let current = node;
+  while (current.parent && isTypeWrapper(current.parent)) current = current.parent;
+  return current;
+}
+
+export function argumentItems(arg: ESTree.Argument | undefined) {
+  if (!arg) return [];
+  const value = unwrapTypeAssertions(arg);
+  return value.type === 'ArrayExpression' ? value.elements : [value];
+}
+
 export type MethodCall = ESTree.CallExpression & {
   callee: ESTree.MemberExpression & { property: Identifier };
 };
@@ -38,8 +58,9 @@ export function isMethodCall(node: ESTree.Node): node is MethodCall {
   );
 }
 
-export function getStaticString(node: ESTree.Node | null | undefined): string | null {
-  if (!node) return null;
+export function getStaticString(value: ESTree.Node | null | undefined): string | null {
+  if (!value) return null;
+  const node = unwrapTypeAssertions(value);
   if (node.type === 'Literal' && typeof node.value === 'string') {
     return node.value;
   }

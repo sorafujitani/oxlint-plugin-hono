@@ -39,6 +39,7 @@ export default {
     `const app = new Hono().basePath('/api/:version');`,
     `const app = new Hono().basePath('/api/*');`,
     `const app = new Hono().basePath('/2024');`,
+    `const app = new Hono().basePath('/m²');`,
     `const app = new Hono().basePath('/delete');`,
     `const app = new Hono().basePath('/new');`,
     `const app = new Hono().basePath(\`/\${prefix}\`);`,
@@ -150,6 +151,24 @@ export default {
     {
       code: `const app: Hono = new Hono().basePath('/api');`,
       output: `const api: Hono = new Hono().basePath('/api');`,
+      errors: [error('app', 'api', '/api')],
+    },
+    {
+      code: String.raw`const app = new Hono().basePath('/api'); console.log(typeof \u0061pp.get);`,
+      output: `const api = new Hono().basePath('/api'); console.log(typeof api.get);`,
+      errors: [error('app', 'api', '/api')],
+    },
+    {
+      code: String.raw`
+        const a\u{70}p: Hono = new Hono().basePath('/api');
+        type App = typeof a\u{70}p;
+        app.get('/', getHandler);
+      `,
+      output: `
+        const api: Hono = new Hono().basePath('/api');
+        type App = typeof api;
+        api.get('/', getHandler);
+      `,
       errors: [error('app', 'api', '/api')],
     },
     {
@@ -268,6 +287,26 @@ export default {
         export { app };
       `,
       output: null,
+      errors: [error('app', 'api', '/api')],
+    },
+    {
+      code: `const app = new Hono().basePath('/api'); export type { app };`,
+      output: null,
+      errors: [error('app', 'api', '/api')],
+    },
+    {
+      code: `const app = new Hono().basePath('/api'); export { type app };`,
+      output: null,
+      errors: [error('app', 'api', '/api')],
+    },
+    {
+      code: `const app = new Hono().basePath('/api'); export type { app as service };`,
+      output: null,
+      errors: [error('app', 'api', '/api')],
+    },
+    {
+      code: `const app = new Hono().basePath('/api'); export type { app } from './other';`,
+      output: `const api = new Hono().basePath('/api'); export type { app } from './other';`,
       errors: [error('app', 'api', '/api')],
     },
     {

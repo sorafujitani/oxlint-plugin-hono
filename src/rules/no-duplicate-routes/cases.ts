@@ -2,6 +2,26 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "const app = new Hono(); app.get('/users'); app.get('/users', h);",
+    "const app = new Hono({strict: false}); app.get('/a/', a); app.get('/a', b);",
+    "const app = new Hono({strict: false}); app.get('/a', a); app.get('/a/', b);",
+    "const app = new Hono(); const mw = async (c, next) => next(); app.get('/', mw); app.get('/', h);",
+    "const app = new Hono(); app.get('/', (async (c, next) => next()) satisfies MiddlewareHandler); app.get('/', h);",
+    "const app = new Hono(); app.use('/', async (c, next) => next()); app.get('/', h);",
+    `
+      const app = new Hono();
+      app.get('/posts', first);
+      app.get('/posts/:id?', second);
+      app.get('/teams/:id', first);
+      app.get('/teams/:id?', second);
+    `,
+    `
+      const app = new Hono();
+      const child = new Hono();
+      child.get('/:id?', h);
+      app.all('/users', h);
+      app.route('/users', child);
+    `,
     `
       const app = new Hono();
       app.get('/', (c) => c.text('get'));
@@ -192,6 +212,55 @@ export default {
     `,
   ],
   invalid: [
+    {
+      code: "const app = <Hono>new Hono(); (<Hono>app).get('/x', h); app.get('/x', h);",
+      errors: [{ messageId: 'duplicateRoute' }],
+    },
+    {
+      code: "const app = new Hono(); app.on('GET', ['/a', '/b'], h).post(a); app.post('/b', b);",
+      errors: [{ messageId: 'duplicateRoute' }],
+    },
+    {
+      code: "const app = new Hono(); app.on(['GET', 'POST'] as const, ['/a', '/b'] as const, h); app.post('/b', b);",
+      errors: [{ messageId: 'duplicateRoute' }],
+    },
+    {
+      code: "const app = new Hono(); app.get('/x', async (c, next) => next(), c => c.text('first')); app.get('/x', h);",
+      errors: [{ messageId: 'duplicateRoute' }],
+    },
+    {
+      code: "const app = new Hono(); app.get('/x', async (c, next) => next()).get(c => c.text('first')); app.get('/x', h);",
+      errors: [{ messageId: 'duplicateRoute' }],
+    },
+    {
+      code: "const app = new Hono(); app.use('/x', mw, c => c.text('first')); app.get('/x', h);",
+      errors: [{ messageId: 'shadowedByAll' }],
+    },
+    {
+      code: "const app = new Hono(); app.get('/x').get(h); app.get('/x', h);",
+      errors: [{ messageId: 'duplicateRoute' }],
+    },
+    {
+      code: `
+        const app = new Hono();
+        app.get('/posts', first);
+        app.get('/posts/:id?', second);
+        app.get('/posts/:name', third);
+        app.get('/posts/:other?', fourth);
+      `,
+      errors: [
+        {
+          messageId: 'duplicateRoute',
+          data: { method: 'GET', path: '/posts/:name', line: 4 },
+          line: 5,
+        },
+        {
+          messageId: 'duplicateRoute',
+          data: { method: 'GET', path: '/posts/:other?', line: 3 },
+          line: 6,
+        },
+      ],
+    },
     {
       code: `
         import { serve } from '@hono/node-server';
@@ -477,7 +546,7 @@ export default {
     {
       code: `
         const app = new Hono({ strict: false });
-        app.get('/a', a);
+        app.get('/a/', a);
         app.get('/a/', b);
       `,
       errors: [{ messageId: 'duplicateRoute', data: { method: 'GET', path: '/a/', line: 3 } }],

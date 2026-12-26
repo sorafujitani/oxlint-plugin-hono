@@ -54,6 +54,11 @@ export default {
   ],
   invalid: [
     {
+      code: "app.get('/HTTPServer', handler);",
+      options: [{ disallowedWords: ['server'] }],
+      errors: [{ messageId: 'disallowedWord' }],
+    },
+    {
       code: `app.get('/getUsers', (c) => c.text('ok'));`,
       options: [{ mustMatch: KEBAB }],
       errors: [

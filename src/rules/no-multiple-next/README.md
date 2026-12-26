@@ -38,7 +38,11 @@ app.use(async (c, next) => {
 
 ## What the rule checks
 
-The rule follows the second parameter of a function by name. It accepts a call in each branch of an `if` statement when the branches cannot both run.
+The rule checks calls to the second parameter of middleware. It ignores a local variable with the same name.
+It identifies middleware by the name `next`, common context names in async functions, Hono type annotations or registrations such as `app.use(middleware)`.
+It does not resolve TypeScript types.
+
+Calls in mutually exclusive branches are allowed. If `await next()` rejects, the rule also checks the `catch` path. It follows immediately invoked functions and inline `.then()` callbacks, but not arbitrary callbacks or calls through aliases.
 
 A loop can repeat a call. The rule reports a call inside a loop even if the loop body contains only one call.
 

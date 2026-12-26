@@ -1,8 +1,17 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
-import { getStaticString, isMethodCall } from '../../analysis/ast';
+import { mergePath } from 'hono/utils/url';
+import {
+  argumentItems,
+  getStaticString,
+  type Identifier,
+  isMethodCall,
+  unwrapTypeAssertions,
+  withTypeWrappers,
+} from '../../analysis/ast';
 import { getContextFunction } from '../../analysis/handlers';
+import { getInstanceInfo } from '../../analysis/instances';
 import { pathParameters } from '../../analysis/paths';
-import { HANDLER_METHODS } from '../../analysis/routes';
+import { getPathArgument, HANDLER_METHODS } from '../../analysis/routes';
 
 export const paramNameMismatch: CreateOnceRule = {
   meta: {
@@ -18,16 +27,33 @@ export const paramNameMismatch: CreateOnceRule = {
   },
 
   createOnce(context) {
+    function getRoutePaths(receiver: Identifier): string[] {
+      const handler = getContextFunction(context, receiver);
+      const route = handler && withTypeWrappers(handler).parent;
+      if (!route || !isMethodCall(route)) return [];
+      if (!HANDLER_METHODS.has(route.callee.property.name)) return [];
+
+      // Any unknown path could declare the requested name.
+      const { prefix } = getInstanceInfo(context, route.callee.object);
+      if (prefix === null) return [];
+      const paths = [];
+      for (const item of argumentItems(getPathArgument(route))) {
+        const path = getStaticString(item);
+        if (path === null) return [];
+        paths.push(mergePath(prefix, path));
+      }
+      return paths;
+    }
+
     return {
       CallExpression(node) {
         if (!isMethodCall(node) || node.callee.property.name !== 'param') return;
-        const req = node.callee.object;
+        const req = unwrapTypeAssertions(node.callee.object);
         if (
           req.type !== 'MemberExpression' ||
           req.computed ||
           req.property.type !== 'Identifier' ||
-          req.property.name !== 'req' ||
-          req.object.type !== 'Identifier'
+          req.property.name !== 'req'
         )
           return;
 
@@ -35,20 +61,21 @@ export const paramNameMismatch: CreateOnceRule = {
         const paramName = getStaticString(param);
         if (paramName === null) return;
 
-        const handler = getContextFunction(context, req.object);
-        const route = handler?.parent;
-        if (!route || !isMethodCall(route)) return;
-        const method = route.callee.property.name;
-        if (!HANDLER_METHODS.has(method)) return;
-        const routePath = getStaticString(route.arguments[method === 'on' ? 1 : 0]);
-        if (routePath === null) return;
+        const receiver = unwrapTypeAssertions(req.object);
+        if (receiver.type !== 'Identifier') return;
+        const paths = getRoutePaths(receiver);
+        if (!paths.length) return;
 
-        const params = pathParameters(routePath);
-        if (params.includes(paramName)) return;
+        const params = new Set(paths.flatMap(pathParameters));
+        if (params.has(paramName)) return;
         context.report({
           node: param,
           messageId: 'paramMismatch',
-          data: { paramName, routePath, expectedParams: params.join(', ') || '(none)' },
+          data: {
+            paramName,
+            routePath: paths.join(', '),
+            expectedParams: [...params].join(', ') || '(none)',
+          },
         });
       },
     };

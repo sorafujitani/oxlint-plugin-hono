@@ -10,6 +10,9 @@ export default {
         app.get('/users', c => c.text('ok'));
       `,
     `/* plain block comment */`,
+    `/** @example
+    app.get('/users', handler);
+    */`,
     `
         /**
          * Registers the user routes.
@@ -21,6 +24,8 @@ export default {
         export const register = () => {};
       `,
     `// map.get(key)`,
+    `// headers.get('x-token') returns null if missing`,
+    `// cache.delete("user");`,
     `// cache.delete(id)`,
     `// headers.get(name) returns null when missing`,
     `// TODO: add app.get('/users') later`,
@@ -33,6 +38,8 @@ export default {
       errors: [{ line: 1, column: 0, endColumn: 39, ...error }],
     },
     { code: `// app.post("/users", handler)`, errors: [error] },
+    { code: `// app.get('users', handler)`, errors: [error] },
+    { code: '// app.delete(`${prefix}/users`, handler)', errors: [error] },
     { code: '// app.put(`/users/${id}`, handler)', errors: [error] },
     { code: `// app.delete('/users/:id', handler)`, errors: [error] },
     { code: `// app.patch('/users/:id', handler)`, errors: [error] },

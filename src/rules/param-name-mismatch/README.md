@@ -28,7 +28,9 @@ app.get('/posts/:postId', (c) => c.text(c.req.param('postId')));
 
 ## What the rule checks
 
-The rule checks the first parameter of an inline handler. Its name does not have to be `c`. For `app.on()`, the rule reads the path from the second argument.
+The rule checks the first parameter of an inline handler. Its name does not have to be `c`. For `app.on()`, the rule reads the paths from the second argument. A shared handler can use a parameter from any of these paths.
+
+The rule includes parameters from a static `basePath()`. For example, with `app.basePath('/org/:org')`, a handler for `/users` can read `c.req.param('org')`.
 
 The rule skips dynamic names, dynamic paths and calls to `c.req.param()` without an argument. It does not follow a handler into another file.
 
