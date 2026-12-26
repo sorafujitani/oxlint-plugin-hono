@@ -26,17 +26,17 @@ const NON_HANDLER_TYPES = new Set<string>([
   'ArrayExpression',
 ]);
 
+export function canBeHandler(context: Context, node: ESTree.Argument | undefined): boolean {
+  if (!node) return false;
+  const value = unwrapTypeAssertions(node);
+  if (NON_HANDLER_TYPES.has(value.type)) return false;
+  if (value.type !== 'Identifier') return true;
+
+  const init = getConstInitializer(getSingleDefinition(context, value));
+  return !init || !NON_HANDLER_TYPES.has(unwrapTypeAssertions(init).type);
+}
+
 export function pathVisitor(context: Context, check: (node: ESTree.Node, path: string) => void) {
-  function canBeHandler(node: ESTree.Argument | undefined): boolean {
-    if (!node) return false;
-    const value = unwrapTypeAssertions(node);
-    if (NON_HANDLER_TYPES.has(value.type)) return false;
-    if (value.type !== 'Identifier') return true;
-
-    const init = getConstInitializer(getSingleDefinition(context, value));
-    return !init || !NON_HANDLER_TYPES.has(unwrapTypeAssertions(init).type);
-  }
-
   function visit(node: ESTree.Node | null | undefined) {
     if (!node) return;
     const path = getStaticString(node);
@@ -50,8 +50,8 @@ export function pathVisitor(context: Context, check: (node: ESTree.Node, path: s
     if (ROUTE_METHODS.has(name) || name === 'route') {
       if (args.length < 2) return;
       const path = getStaticString(args[0]);
-      if (path !== null && canBeHandler(args[1])) check(args[0], path);
-    } else if (name === 'on' && args.length >= 3 && canBeHandler(args[2])) {
+      if (path !== null && canBeHandler(context, args[1])) check(args[0], path);
+    } else if (name === 'on' && args.length >= 3 && canBeHandler(context, args[2])) {
       argumentItems(args[1]).forEach(visit);
     } else if (name === 'basePath' && args.length === 1) {
       visit(args[0]);

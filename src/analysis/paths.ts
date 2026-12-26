@@ -52,6 +52,28 @@ export function staticSegments(path: string): string[] {
   return splitRoutingPath(path).filter((segment) => !segment.startsWith(':'));
 }
 
+function isOptionalSegment(segment: string): boolean {
+  return segment.endsWith('?') && segment.includes(':');
+}
+
+// Both routers in Hono 5.0.5's default SmartRouter apply these checks to the raw path.
+export function unsupportedRoutePathReason(path: string, fullPath = path) {
+  if (!path.includes(':')) return null;
+  if (/\/:__proto__(?!\w)/.test(path)) return 'protoParam';
+  // Even when locating a problem in a prefix, the full route controls optional expansion.
+  if (!fullPath.endsWith('?') || !path.includes('*')) return null;
+
+  let afterWildcard = false;
+  for (const segment of path.split('/')) {
+    if (!segment) continue;
+    const optional = isOptionalSegment(segment);
+    if (optional && afterWildcard) return 'optionalAfterWildcard';
+    // Hono removes the optional marker before checking the next segment.
+    afterWildcard = segment.endsWith(optional ? '*?' : '*');
+  }
+  return null;
+}
+
 // Hono 5 no longer exports its optional parameter helper.
 export function expandOptionalParameter(path: string): string[] {
   if (!path.endsWith('?') || !path.includes(':')) return [path];
@@ -61,7 +83,7 @@ export function expandOptionalParameter(path: string): string[] {
   // Hono expands optional parameters on raw slash boundaries, even inside patterns.
   for (const segment of path.split('/')) {
     if (!segment) continue;
-    if (segment.endsWith('?') && segment.includes(':')) {
+    if (isOptionalSegment(segment)) {
       results.add(basePath || '/');
       basePath += '/' + segment.slice(0, -1);
       results.add(basePath);

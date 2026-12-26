@@ -107,7 +107,7 @@ Use this `.oxlintrc.json` file instead of the preset configuration:
 
 <!-- rules:start -->
 
-The `all` preset enables 17 rules. The `recommended` preset enables 8 of these rules at the same severity levels.
+The `all` preset enables 18 rules. The `recommended` preset enables 9 of these rules at the same severity levels.
 
 Select a rule name for instructions, settings and examples. Each guide shows an entry for the `rules` object in your Oxlint configuration.
 
@@ -115,6 +115,7 @@ Select a rule name for instructions, settings and examples. Each guide shows an 
 | ------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
 | [param-name-mismatch](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/param-name-mismatch/README.md)                 | error    | Yes              |
 | [no-duplicate-path-params](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-path-params/README.md)       | error    | Yes              |
+| [no-unsupported-route-path](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-unsupported-route-path/README.md)     | error    | Yes              |
 | [no-duplicate-routes](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-duplicate-routes/README.md)                 | error    | Yes              |
 | [no-multiple-next](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-multiple-next/README.md)                       | error    | Yes              |
 | [no-unused-context-response](https://github.com/sorafujitani/oxlint-plugin-hono/blob/main/src/rules/no-unused-context-response/README.md)   | error    | Yes              |

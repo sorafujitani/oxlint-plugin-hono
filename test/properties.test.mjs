@@ -70,6 +70,38 @@ test('type-only changes to the handler, context or response preserve diagnostics
   expect(actual).toEqual(expected);
 });
 
+test('unsupported paths agree with the first request through the default Hono router', async () => {
+  const cases = [];
+  for (const prefix of ['/files/*', '/files/x*', '/files/x*y', '/files']) {
+    for (const suffix of [
+      '/:name?',
+      '/:name',
+      '/:name?/tail',
+      '//:name?',
+      '/:name{a/b}?',
+      '/:id{^abc}',
+      '/:__proto__',
+      '/:__proto__id',
+    ]) {
+      const path = prefix + suffix;
+      const app = new Hono();
+      app.get('/health', (c) => c.text('ok'));
+      app.get(path, (c) => c.text('files'));
+      const reports = [];
+      try {
+        const response = await app.request('/health');
+        expect(response.status).toBe(200);
+      } catch (error) {
+        if (error.message !== 'Fatal error') throw error;
+        reports.push('no-unsupported-route-path');
+      }
+      cases.push({ code: `app.get('${path}', h);`, reports });
+    }
+  }
+  const { actual, expected } = runCases({ 'hono/no-unsupported-route-path': 'error' }, cases);
+  expect(actual).toEqual(expected);
+});
+
 test('route reachability agrees with Hono for all trailing slash combinations', async () => {
   const cases = [];
   const paths = ['/users', '/users/', '/users//'];
