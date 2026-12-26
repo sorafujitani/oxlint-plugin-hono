@@ -3,6 +3,27 @@ import { getStaticString, isMethodCall, unwrapTypeAssertions, withTypeWrappers }
 import { isFunctionNode, resolveHandler, type FunctionNode } from './handlers';
 import { findVariable, getConstInitializer, getSingleDefinition, isReassigned } from './scope';
 
+// Optional chains can contain a non-null assertion or be wrapped by one.
+export function unwrapChain(node: ESTree.Node): ESTree.Node {
+  let value = unwrapTypeAssertions(node);
+  while (value.type === 'ChainExpression') value = unwrapTypeAssertions(value.expression);
+  return value;
+}
+
+export function unwrapAwaited(node: ESTree.Node): ESTree.Node {
+  let result = unwrapChain(node);
+  while (result.type === 'AwaitExpression') result = unwrapChain(result.argument);
+  return result;
+}
+
+function withChain(node: ESTree.Node) {
+  let value = withTypeWrappers(node);
+  while (value.parent?.type === 'ChainExpression' || value.parent?.type === 'AwaitExpression') {
+    value = withTypeWrappers(value.parent);
+  }
+  return value;
+}
+
 function called(node: ESTree.Node) {
   const value = withTypeWrappers(node);
   const parent = value.parent;
@@ -25,7 +46,7 @@ function usesOf(context: Context, node: ESTree.Node) {
   const uses: ESTree.Node[] = [];
   const pending = new Set([node]);
   for (const current of pending) {
-    const value = withTypeWrappers(current);
+    const value = withChain(current);
     const declaration = value.parent;
     if (
       declaration?.type !== 'VariableDeclarator' ||
@@ -42,7 +63,10 @@ function usesOf(context: Context, node: ESTree.Node) {
     }
     if (declaration.parent?.parent?.type === 'ExportNamedDeclaration') uses.push(value);
     for (const ref of variable.references) {
-      if (ref.isRead() && ref.identifier.parent.type !== 'TSTypeQuery') pending.add(ref.identifier);
+      if (!ref.isRead()) continue;
+      let name: ESTree.Node = ref.identifier;
+      while (name.parent?.type === 'TSQualifiedName') name = name.parent;
+      if (name.parent?.type !== 'TSTypeQuery') pending.add(ref.identifier);
     }
   }
   return uses;
@@ -152,7 +176,7 @@ export function hasDefaultResponse(context: Context, options: ESTree.ObjectExpre
 }
 
 export function isHandlerContext(context: Context, handler: FunctionNode, node: ESTree.Node) {
-  const receiver = unwrapTypeAssertions(node);
+  const receiver = unwrapAwaited(node);
   if (receiver.type !== 'Identifier') return false;
   const [first, second] = handler.params;
   const arg = first?.type === 'Identifier' && first.name === 'this' ? second : first;
@@ -180,12 +204,23 @@ export function visitHandlerReturns(
   function register(call: ESTree.CallExpression, options: ESTree.ObjectExpression | null) {
     const last = call.arguments.at(-1);
     if (!last) return;
-    const handler = resolveHandler(context, last);
+    let candidate = unwrapTypeAssertions(last);
+    const seen = new Set<ESTree.Node>();
+    while (candidate.type === 'Identifier') {
+      if (seen.has(candidate)) return;
+      seen.add(candidate);
+      const init = getConstInitializer(getSingleDefinition(context, candidate));
+      if (!init) break;
+      candidate = unwrapTypeAssertions(init);
+    }
+    const handler = resolveHandler(context, candidate);
     if (!handler || handler.generator || !matches(call, options)) return;
     if (handler.type === 'FunctionDeclaration' && handler.id) {
-      const variable = findVariable(context.sourceCode.getScope(last), handler.id.name);
+      const variable = findVariable(context.sourceCode.getScope(candidate), handler.id.name);
       if (
-        variable?.references.some((ref) => ref.isWrite() && ref.identifier.range[0] < last.range[0])
+        variable?.references.some(
+          (ref) => ref.isWrite() && ref.identifier.range[0] < candidate.range[0],
+        )
       )
         return;
     }
@@ -210,9 +245,7 @@ export function visitHandlerReturns(
   }
 
   function visit(value: ESTree.Node, handler: FunctionNode) {
-    let result = unwrapTypeAssertions(value);
-    if (result.type === 'AwaitExpression') result = unwrapTypeAssertions(result.argument);
-    check(result.type === 'ChainExpression' ? result.expression : result, handler);
+    check(unwrapAwaited(value), handler);
   }
 
   return {
