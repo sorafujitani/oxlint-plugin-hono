@@ -204,22 +204,28 @@ export function visitHandlerReturns(
   function register(call: ESTree.CallExpression, options: ESTree.ObjectExpression | null) {
     const last = call.arguments.at(-1);
     if (!last) return;
-    let candidate = unwrapTypeAssertions(last);
+    let candidate = unwrapAwaited(last);
     const seen = new Set<ESTree.Node>();
     while (candidate.type === 'Identifier') {
       if (seen.has(candidate)) return;
       seen.add(candidate);
       const init = getConstInitializer(getSingleDefinition(context, candidate));
       if (!init) break;
-      candidate = unwrapTypeAssertions(init);
+      candidate = unwrapAwaited(init);
     }
     const handler = resolveHandler(context, candidate);
     if (!handler || handler.generator || !matches(call, options)) return;
-    if (handler.type === 'FunctionDeclaration' && handler.id) {
-      const variable = findVariable(context.sourceCode.getScope(candidate), handler.id.name);
+    if (handler.type === 'FunctionDeclaration' && candidate.type === 'Identifier') {
+      // A const alias captures the function at its initializer. Source order
+      // cannot tell us when a different function will read or write the binding.
+      const scope = context.sourceCode.getScope(candidate);
+      const binding = findVariable(scope, candidate.name);
       if (
-        variable?.references.some(
-          (ref) => ref.isWrite() && ref.identifier.range[0] < candidate.range[0],
+        binding?.references.some(
+          (ref) =>
+            ref.isWrite() &&
+            (ref.from.variableScope !== scope.variableScope ||
+              ref.identifier.range[0] < candidate.range[0]),
         )
       )
         return;

@@ -129,6 +129,22 @@ test('only direct returns from the final Hono context count', () => {
     code: "import { defineHandler } from 'hono/handler'; const a = b; const b = a; defineHandler(a);",
     count: 0,
   });
-  expect(new Set(cases.map(({ code }) => code)).size).toBe(169);
+  for (const method of methods) {
+    const prefix = `import { defineHandler } from 'hono/handler';
+      function read(c) { return c.req.${method}('id'); }`;
+    for (const [registration, count] of [
+      ['const alias = read; read = other; defineHandler(alias);', 1],
+      ['read = other; const alias = read; defineHandler(alias);', 0],
+      [
+        'function mount() { const alias = read; return defineHandler(alias); } read = other; mount();',
+        0,
+      ],
+      ['const alias = await read; defineHandler(alias);', 1],
+      ['defineHandler(await read);', 1],
+    ]) {
+      cases.push({ code: prefix + registration, count });
+    }
+  }
+  expect(new Set(cases.map(({ code }) => code)).size).toBe(184);
   checkCases(rule, cases);
 });
