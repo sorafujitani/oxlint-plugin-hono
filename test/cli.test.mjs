@@ -120,6 +120,26 @@ for (const [name, preset] of Object.entries({ recommended, all })) {
   });
 }
 
+test('only the invalid path is reported when both route rules are enabled', () => {
+  workspace((cwd) => {
+    config(cwd, {
+      rules: { 'hono/no-unsupported-route-path': 'error', 'hono/no-duplicate-routes': 'error' },
+    });
+    writeFileSync(
+      join(cwd, 'app.ts'),
+      `const app = new Hono();
+app.get('/files/*/:name?', c => c.text('first'));
+app.get('/files/*', c => c.text('second'));`,
+    );
+    expect(lint(cwd, 1)).toMatchObject([
+      {
+        code: 'hono(no-unsupported-route-path)',
+        labels: [{ span: { line: 2, column: 9, length: 17 } }],
+      },
+    ]);
+  });
+});
+
 test('route conflicts use registration order and the pre-mount snapshot', () => {
   workspace((cwd) => {
     config(cwd, { rules: recommended.rules });

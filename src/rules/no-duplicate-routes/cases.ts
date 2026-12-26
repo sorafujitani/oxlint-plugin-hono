@@ -10,6 +10,20 @@ export default {
     "const app = new Hono(); app.use('/', async (c, next) => next()); app.get('/', h);",
     `
       const app = new Hono();
+      app.get('/files/*/:name?', first);
+      app.get('/files/*', second);
+      app.get('/files/*/:name', third);
+    `,
+    `
+      const app = new Hono();
+      const child = new Hono();
+      child.get('/:name?', h);
+      app.route('/files/*', child);
+      app.get('/files/*', h);
+    `,
+    "const app = new Hono(); app.get('/users/:id', h); app.get('/users/:__proto__', h);",
+    `
+      const app = new Hono();
       app.get('/posts', first);
       app.get('/posts/:id?', second);
       app.get('/teams/:id', first);
@@ -212,6 +226,10 @@ export default {
     `,
   ],
   invalid: [
+    {
+      code: "const app = new Hono(); app.get('/users/:id?', first); app.get('/users', second);",
+      errors: [{ messageId: 'duplicateRoute', data: { method: 'GET', path: '/users', line: 1 } }],
+    },
     {
       code: "const app = <Hono>new Hono(); (<Hono>app).get('/x', h); app.get('/x', h);",
       errors: [{ messageId: 'duplicateRoute' }],
