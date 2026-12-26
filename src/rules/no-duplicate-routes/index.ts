@@ -16,7 +16,12 @@ import {
   isNewHono,
   type InstanceKey,
 } from '../../analysis/instances';
-import { expandOptionalParameter, PARAM_SEGMENT, splitRoutingPath } from '../../analysis/paths';
+import {
+  expandOptionalParameter,
+  PARAM_SEGMENT,
+  splitRoutingPath,
+  unsupportedRoutePathReason,
+} from '../../analysis/paths';
 import { ROUTE_METHODS } from '../../analysis/routes';
 import { isReassigned } from '../../analysis/scope';
 
@@ -142,6 +147,8 @@ export const noDuplicateRoutes: CreateOnceRule = {
       limit = table.entries.length,
     ): RouteEntry | undefined {
       const { method, path, middlewareLike } = entry;
+      if (unsupportedRoutePathReason(path)) return;
+
       const all = table.first.get(METHOD_NAME_ALL);
       let specific = table.first.get(method);
       if (!specific && !middlewareLike) {

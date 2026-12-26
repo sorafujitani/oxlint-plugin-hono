@@ -35,6 +35,7 @@ app.get('/users/by-name/:name', findUserByName);
 The rule checks earlier registrations in the same file. It accounts for `all()`, `basePath()`, optional parameters and routes that you mount with `route()`.
 
 - An earlier `app.all('/status', handler)` can hide a later `app.get('/status', handler)`.
+- The rule skips paths rejected by the shared [`no-unsupported-route-path`](../no-unsupported-route-path/README.md) check. For example, Hono 5 rejects `/files/*/:name?`, so the rule does not flag a later `/files/*` as a duplicate.
 - The path `/users/:id?` also matches `/users`. If you register `/users` first, the optional route can still handle `/users/42`.
   The rule reports the optional route only if earlier registrations cover all its paths.
 - The rule keeps `/users` and `/users/` separate. With `strict: false`, Hono removes one trailing slash from the request path, not from the registered path. A request for `/users//` can still reach `/users/`.
