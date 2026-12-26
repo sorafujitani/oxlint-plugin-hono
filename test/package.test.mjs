@@ -95,8 +95,8 @@ test('packed Oxlint plugin, presets and declarations work in a consumer', () =>
       `
       import assert from 'node:assert/strict';
       import plugin, { all, recommended } from 'oxlint-plugin-hono';
-      assert.equal(Object.keys(plugin.rules).length, 17);
-      assert.equal(Object.keys(recommended.rules).length, 8);
+      assert.equal(Object.keys(plugin.rules).length, 18);
+      assert.equal(Object.keys(recommended.rules).length, 9);
       for (const [id, rule] of Object.entries(plugin.rules)) {
         assert.equal(typeof rule.createOnce, 'function');
         assert.ok(Object.hasOwn(all.rules, 'hono/' + id));

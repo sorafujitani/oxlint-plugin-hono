@@ -55,7 +55,7 @@ export function getBasePath(prefix: string | null, node: MethodCall): string | n
   return path === null ? null : mergePath(prefix, path);
 }
 
-type InstanceInfo = { isHono: boolean; prefix: string | null };
+type InstanceInfo = { isHono: boolean; prefix: string | null; basePathCall?: MethodCall };
 
 const instances = new WeakMap<InstanceKey, InstanceInfo>();
 const unknown = { isHono: false, prefix: null };
@@ -79,7 +79,7 @@ function resolveInstance(context: Context, key: InstanceKey): InstanceInfo {
   if (!isHonoMethodCall(key)) return { isHono: isNewHono(key), prefix: '/' };
   const info = getInstanceInfo(context, key.callee.object);
   return key.callee.property.name === 'basePath'
-    ? { isHono: info.isHono, prefix: getBasePath(info.prefix, key) }
+    ? { isHono: info.isHono, prefix: getBasePath(info.prefix, key), basePathCall: key }
     : info;
 }
 

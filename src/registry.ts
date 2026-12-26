@@ -1,6 +1,7 @@
 export const recommendedRules = {
   'param-name-mismatch': 'error',
   'no-duplicate-path-params': 'error',
+  'no-unsupported-route-path': 'error',
   'no-duplicate-routes': 'error',
   'no-multiple-next': 'error',
   'no-unused-context-response': 'error',

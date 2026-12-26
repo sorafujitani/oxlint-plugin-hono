@@ -1,6 +1,7 @@
 // Generated from src/registry.ts by pnpm generate.
 import { paramNameMismatch } from './rules/param-name-mismatch';
 import { noDuplicatePathParams } from './rules/no-duplicate-path-params';
+import { noUnsupportedRoutePath } from './rules/no-unsupported-route-path';
 import { noDuplicateRoutes } from './rules/no-duplicate-routes';
 import { noMultipleNext } from './rules/no-multiple-next';
 import { noUnusedContextResponse } from './rules/no-unused-context-response';
@@ -20,6 +21,7 @@ import { maxLinesInHandler } from './rules/max-lines-in-handler';
 export const rules = {
   'param-name-mismatch': paramNameMismatch,
   'no-duplicate-path-params': noDuplicatePathParams,
+  'no-unsupported-route-path': noUnsupportedRoutePath,
   'no-duplicate-routes': noDuplicateRoutes,
   'no-multiple-next': noMultipleNext,
   'no-unused-context-response': noUnusedContextResponse,

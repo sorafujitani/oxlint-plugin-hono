@@ -9,6 +9,7 @@ test('the presets expose the public rule IDs and severities', () => {
   expect(recommended.rules).toEqual({
     'hono/param-name-mismatch': 'error',
     'hono/no-duplicate-path-params': 'error',
+    'hono/no-unsupported-route-path': 'error',
     'hono/no-duplicate-routes': 'error',
     'hono/no-multiple-next': 'error',
     'hono/no-unused-context-response': 'error',
@@ -16,8 +17,8 @@ test('the presets expose the public rule IDs and severities', () => {
     'hono/no-commented-out-route': 'warn',
     'hono/max-path-name-length': 'warn',
   });
-  expect(Object.keys(plugin.rules)).toHaveLength(17);
-  expect(Object.keys(all.rules)).toHaveLength(17);
+  expect(Object.keys(plugin.rules)).toHaveLength(18);
+  expect(Object.keys(all.rules)).toHaveLength(18);
   for (const [id, rule] of Object.entries(plugin.rules)) {
     expect(typeof rule.createOnce).toBe('function');
     const key = 'hono/' + id;
