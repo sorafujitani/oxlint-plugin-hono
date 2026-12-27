@@ -40,9 +40,9 @@ const getUser = defineHandler({ response: schema })(() => user);
 
 ## What the rule checks
 
-The rule checks direct returns of `c.json(...)` in the final handler, including expression bodies and `return` statements. It identifies the context by its parameter, so `ctx.json(...)` also counts. It skips redirects, middleware, request validators and the callback passed to `respondWith()`. A direct return of `c.json(...)` in the final handler still skips validation before that callback runs.
+The rule checks direct returns of `c.json(...)` in the final handler, including expression bodies and `return` statements. It checks the possible results of `?:` and `??`, so `ok ? c.json(user) : user` reports the first branch. It identifies the context by its parameter, so `ctx.json(...)` also counts. It skips redirects, middleware, request validators and the callback passed to `respondWith()`. A direct return of `c.json(...)` in the final handler still skips validation before that callback runs.
 
-The check is local to one file. It recognizes `defineHandler` imported from `hono/handler` and looks for an explicit `response` option in an object literal or a local `const`. It skips options where a later spread or unknown key could override `response`. It cannot determine the runtime value of a dynamic schema or track indirect changes to options. It does not follow responses through variables or other functions.
+The check is local to one file. It recognizes `defineHandler` imported from `hono/handler` and looks for an explicit `response` option in an object literal or a chain of local `const` aliases. It skips the check if it sees a write to `response` through an alias before the factory call. It skips options where a later spread or unknown key could override `response`. It cannot determine the runtime value of a dynamic schema or track indirect changes to options. It does not follow responses through variables or other functions.
 
 There is no automatic fix. Removing `c.json()` can discard a status code or headers.
 

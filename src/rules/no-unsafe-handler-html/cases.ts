@@ -9,6 +9,12 @@ function invalid(code: string) {
 
 export default {
   valid: [
+    helper + "defineHandler(({req}) => { req = other; return req.header('name'); });",
+    helper + "defineHandler(({req}) => { { const req = other; return req.header('name'); } });",
+    helper + "defineHandler(({other: req}) => req.header('name'));",
+    helper + "defineHandler(c => 'safe' ?? c.req.query('q'));",
+    helper + "defineHandler(c => c.req.query('q') ? 'yes' : 'no');",
+    helper + "defineHandler(({req}) => req.header('name') ?? '').respondWith(toText);",
     helper +
       "const h = defineHandler(c => c.req.query('q')); export type T = typeof h; app.get('/', h.respondWith(toText));",
     helper +
@@ -50,6 +56,8 @@ export default {
     "app.get('/', c => c.req.query('q'));",
   ],
   invalid: [
+    invalid(helper + "defineHandler(c => fallback ?? c.req.query('q'));"),
+    invalid(helper + "defineHandler(c => ok ? c.req.header('name') : '');"),
     invalid(
       helper +
         "const opts = { response: undefined }; delete opts.response; defineHandler(opts)(c => c.req.query('q'));",

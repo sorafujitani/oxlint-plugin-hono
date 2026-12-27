@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { defineHandler } from 'hono/handler';
 import { expect, test } from 'vitest';
-import { checkCases, leanOutput } from './generated-cases.mjs';
+import { checkCases, checkVariants, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-unsafe-handler-html';
 const methods = ['query', 'param', 'header'];
@@ -141,4 +141,45 @@ test('only direct returns from the final Hono context count', () => {
   }
   expect(new Set(cases.map(({ code }) => code)).size).toBe(184);
   checkCases(rule, cases);
+});
+
+test('request destructuring and empty fallbacks preserve exposure of supplied values', async () => {
+  const groups = [];
+  const exposed = [];
+  for (const method of methods) {
+    const read = `req.${method}('id')`;
+    for (const [factory, create] of factories) {
+      const wrap = (handler) =>
+        `import { defineHandler } from 'hono/handler'; ${factory}(${handler});`;
+      const original = create((c) => c.req[method]('id'));
+      const fallback = create(({ req }) => req[method]('id') ?? '');
+      const count = await probe(original, [], read);
+      expect(await probe(fallback, [], read)).toBe(count);
+      exposed.push(count);
+      groups.push([
+        wrap(`c => c.${read}`),
+        wrap(`c => c.${read} ?? ''`),
+        wrap(`({ req }) => ${read}`),
+        wrap(`({ req: r }) => { return r.${method}('id') ?? ''; }`),
+      ]);
+    }
+  }
+  expect(checkVariants(rule, groups)).toEqual(exposed);
+});
+
+test('an empty fallback changes only the response to a missing query value', async () => {
+  const app = new Hono()
+    .get(
+      '/direct',
+      defineHandler((c) => c.req.query('q')),
+    )
+    .get(
+      '/fallback',
+      defineHandler((c) => c.req.query('q') ?? ''),
+    );
+  const direct = await app.request('/direct');
+  const fallback = await app.request('/fallback');
+  expect(direct.status).toBe(204);
+  expect(fallback.status).toBe(200);
+  expect(await fallback.text()).toBe('');
 });

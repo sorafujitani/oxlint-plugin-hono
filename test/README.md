@@ -2,6 +2,12 @@
 
 Run `pnpm install --frozen-lockfile` and `pnpm check` at the package root. The regular test suite includes the generated cases in `test/<rule>.test.mjs`. Each case checks the built plugin through Oxlint. A count mismatch prints the source so you can reproduce the failure.
 
+## Metamorphic tests
+
+Use `checkVariants(rule, groups)` when a rewrite should preserve a diagnostic. Each group starts with a reference program followed by variants. The helper compares rule IDs, messages and counts, ignoring source positions and report order. It returns the reference counts so a test can also check that a whole group did not silently stop reporting.
+
+Keep the input assumptions explicit. For example, `query('id') ?? ''` preserves a supplied string, but a missing value changes the response. Test both situations separately.
+
 ## Targeted mutations
 
 Run one rule with `node scripts/mutate.mjs <rule>`, using the file name in `test/mutations/` without the extension. To check all mutation suites, run

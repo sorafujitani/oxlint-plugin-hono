@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { expect, test } from 'vitest';
-import { checkCases, leanOutput } from './generated-cases.mjs';
+import { checkCases, checkVariants, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-invalid-json-response';
 
@@ -123,4 +123,20 @@ test.runIf(process.env.HONO_LEAN)('Oxlint matches the Lean model', () => {
   }));
   expect(cases).toHaveLength(250);
   checkCases(rule, cases);
+});
+
+test('handler helpers and type-only this parameters preserve JSON errors', () => {
+  const groups = [];
+  for (const arg of ['undefined', 'void 0', 'Symbol()', 'null', '{name: undefined}']) {
+    const body = `c.json(${arg})`;
+    const helper = "import { defineHandler } from 'hono/handler'; ";
+    groups.push([
+      `app.get('/', c => ${body})`,
+      helper + `app.get('/', defineHandler(c => ${body}))`,
+      helper + `defineHandler({})(function(this: void, c) { return ${body}; })`,
+      `app.get('/', function(this: void, c) { return ${body}; })`,
+      `app.onError(function(this: void, err, c) { return ${body}; })`,
+    ]);
+  }
+  expect(checkVariants(rule, groups)).toEqual([1, 1, 1, 0, 0]);
 });

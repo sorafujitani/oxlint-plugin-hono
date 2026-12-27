@@ -8,7 +8,8 @@ import {
   withTypeWrappers,
   type Identifier,
 } from '../../analysis/ast';
-import { isFunctionNode, isDeclaredHandler } from '../../analysis/handlers';
+import { passesContext } from '../../analysis/handler-helpers';
+import { isFunctionNode, isDeclaredHandler, runtimeParams } from '../../analysis/handlers';
 import { getInstanceInfo } from '../../analysis/instances';
 import { ROUTE_METHODS } from '../../analysis/routes';
 import {
@@ -28,6 +29,7 @@ function isHandlerArgument(context: Context, node: ESTree.Node, index: number): 
     const handler = findVariable(context.sourceCode.getScope(node), node.name);
     if (handler?.defs.length !== 1 || isReassigned(handler, handler.defs[0].name)) return false;
   }
+  if (index === 0 && passesContext(context, call)) return true;
   if (call.callee.type === 'Identifier') {
     return index === 0 && call.callee.name === 'createMiddleware';
   }
@@ -55,7 +57,7 @@ function isContext(context: Context, receiver: Identifier): boolean {
   if (!variable || variable.defs.length !== 1) return false;
   const [def] = variable.defs;
   if (def.type !== 'Parameter' || !isFunctionNode(def.node)) return false;
-  const index = def.node.params.indexOf(def.name);
+  const index = runtimeParams(def.node).indexOf(def.name);
   if (index < 0 || index > 1 || isReassigned(variable, def.name)) return false;
   const type = typeName(def.name.typeAnnotation?.typeAnnotation);
   if (type === 'Request' || type === 'Response') return false;

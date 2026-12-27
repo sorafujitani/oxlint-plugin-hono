@@ -2,6 +2,8 @@ const rule = 'src/rules/no-bypassed-response-validation/index.ts';
 const analysis = 'src/analysis/define-handler.ts';
 
 export default [
+  [analysis, 'resolveConstant(context, arg)', 'unwrapTypeAssertions(arg)'],
+  [analysis, 'visit(value.alternate, handler);', 'return;'],
   [rule, '(_, options) => hasResponseSchema(context, options)', '(_, options) => !!options'],
   [
     rule,
@@ -17,7 +19,7 @@ export default [
     "const prop = options.properties[i];\n    if (prop.type === 'SpreadElement') continue;",
   ],
   [
-    analysis,
+    'src/analysis/scope.ts',
     "while (value.type === 'Identifier')",
     "while (value.type === 'Identifier' && seen.size === 0)",
   ],

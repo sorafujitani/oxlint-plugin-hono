@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import plugin, { all, recommended } from 'oxlint-plugin-hono';
+import { checkVariants } from './generated-cases.mjs';
 import { suites } from './cases';
 import { config, lint, runOxlint, workspace } from './oxlint.mjs';
 
@@ -214,4 +215,43 @@ app.get('/foo', wrap(h));
       ['app-2.ts', 'hono(max-return)', 1],
     ]);
   });
+});
+
+test('route checks preserve diagnostics when paths are named and this is type-only', () => {
+  const examples = [
+    [
+      'param-name-mismatch',
+      '/:id',
+      "app.get(PATH, function(THIS c) { return c.req.param('other'); });",
+    ],
+    ['no-duplicate-path-params', '/:id/:id', 'app.get(PATH, h);'],
+    [
+      'no-duplicate-routes',
+      '/items',
+      'app.get(PATH, function(THIS c) { return c.text("ok"); }); app.get(PATH, h);',
+    ],
+    ['max-path-name-length', '/abcdefghijklmnopqrstuvwxyz0123456789', 'app.get(PATH, h);'],
+    ['global-middleware-placement', '*', "app.get('/items', h); app.use(PATH, auth);"],
+    ['route-grouping', '/items', "app.get(PATH, h); app.get('/other', h); app.post(PATH, h);"],
+    [
+      'no-multiple-next',
+      '/items',
+      'app.use(PATH, async function(THIS c, next) { await next(); await next(); });',
+    ],
+    [
+      'no-unused-context-response',
+      '/items',
+      "app.get(PATH, function(THIS c) { c.text('unused'); });",
+    ],
+  ];
+  for (const [rule, path, body] of examples) {
+    const app = 'const app = new Hono(); ';
+    const literal = JSON.stringify(path);
+    const reference = app + body.replaceAll('PATH', literal).replace('THIS ', '');
+    const variant =
+      app +
+      `const path = ${literal}; ` +
+      body.replaceAll('PATH', 'path').replace('THIS ', 'this: void, ');
+    expect(checkVariants(rule, [[reference, variant]])).toEqual([1]);
+  }
 });

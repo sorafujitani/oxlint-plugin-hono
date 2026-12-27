@@ -32,7 +32,7 @@ app.get('/users/:id', h);
 
 ## What the rule checks
 
-The rule checks static paths passed to HTTP methods, `all()`, `use()` and `on()`. It includes a known `basePath()` prefix and reports a problem in a shared prefix once at its definition. For `on()`, it checks individual array elements, including array spreads and local `const` arrays with a single use.
+The rule checks static paths passed to HTTP methods, `all()`, `use()` and `on()`. It follows local `const` aliases of string literals and templates without substitutions. Reusing the same unsupported path reports its definition once. It includes a known `basePath()` prefix and reports a problem in a shared prefix once at its definition. For `on()`, it checks individual array elements, including array spreads and local `const` arrays with a single use.
 
 The rule recognizes a handler immediately chained after a path, as in `app.get('/files/*/:name?').get(c => c.text('ok'))`. It does not track the current path across statements, evaluate dynamic paths or compose paths across sub-apps with `route()`.
 

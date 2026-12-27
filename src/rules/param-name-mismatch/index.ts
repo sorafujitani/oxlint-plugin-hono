@@ -2,7 +2,6 @@ import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { mergePath } from 'hono/utils/url';
 import {
   argumentItems,
-  getStaticString,
   type MethodCall,
   isMethodCall,
   unwrapTypeAssertions,
@@ -15,6 +14,7 @@ import {
 import { getInstanceInfo } from '../../analysis/instances';
 import { pathParameters } from '../../analysis/paths';
 import { getPathArgument, HANDLER_METHODS } from '../../analysis/routes';
+import { resolveString } from '../../analysis/scope';
 
 export const paramNameMismatch: CreateOnceRule = {
   meta: {
@@ -45,7 +45,7 @@ export const paramNameMismatch: CreateOnceRule = {
       if (prefix === null) return [];
       const paths = [];
       for (const item of argumentItems(getPathArgument(route))) {
-        const path = getStaticString(item);
+        const path = resolveString(context, item);
         if (path === null) return [];
         paths.push(mergePath(prefix, path));
       }
@@ -92,7 +92,7 @@ export const paramNameMismatch: CreateOnceRule = {
           return;
 
         const param = node.arguments[0];
-        const paramName = getStaticString(param);
+        const paramName = resolveString(context, param);
         if (paramName === null) return;
 
         const receiver = unwrapTypeAssertions(req.object);

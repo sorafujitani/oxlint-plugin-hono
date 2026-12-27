@@ -10,7 +10,7 @@ import { resolveHandler } from '../../analysis/handlers';
 import { getInstanceInfo } from '../../analysis/instances';
 import { unsupportedRoutePathReason } from '../../analysis/paths';
 import { canBeHandler, ROUTE_METHODS } from '../../analysis/routes';
-import { findVariable, getConstInitializer } from '../../analysis/scope';
+import { findVariable, getConstInitializer, resolveConstant } from '../../analysis/scope';
 
 // A const array can still be mutated. Only follow a local initializer with one use.
 function arrayLiteral(context: Context, node: ESTree.Node) {
@@ -56,7 +56,9 @@ export const noUnsupportedRoutePath: CreateOnceRule = {
   createOnce(context) {
     const reported = new WeakSet<ESTree.Node>();
 
-    function check(call: MethodCall, node: ESTree.Node, path = getStaticString(node)) {
+    function check(call: MethodCall, node: ESTree.Node, implicitPath?: string) {
+      let source = resolveConstant(context, node) ?? node;
+      const path = implicitPath ?? getStaticString(source);
       if (path === null) return;
       let info = getInstanceInfo(context, call.callee.object);
       const fullPath = mergePath(info.prefix ?? '/', path);
@@ -64,13 +66,13 @@ export const noUnsupportedRoutePath: CreateOnceRule = {
       if (!messageId) return;
 
       // A prefix can cause the same failure on several routes. Point to its definition once.
-      let source = node;
       while (
         info.basePathCall &&
         info.prefix &&
         unsupportedRoutePathReason(info.prefix, fullPath) === messageId
       ) {
-        source = info.basePathCall.arguments[0];
+        const prefix = info.basePathCall.arguments[0];
+        source = resolveConstant(context, prefix) ?? prefix;
         info = getInstanceInfo(context, info.basePathCall.callee.object);
       }
       if (reported.has(source)) return;

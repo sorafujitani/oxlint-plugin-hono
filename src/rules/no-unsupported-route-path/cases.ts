@@ -2,6 +2,9 @@ import type { RuleTester } from 'oxlint/plugins-dev';
 
 export default {
   valid: [
+    "let path = '/files/*/:name?'; path = '/ok'; app.get(path, h);",
+    "const path = '/files/*/:name?'; function mount(path) { app.get(path, h); }",
+    'const a = b, b = a; app.get(a, h);',
     "app.get('/files/*/:name', h);",
     "app.get('/files/:name?', h);",
     "app.get('/users/:id', h);",
@@ -27,6 +30,10 @@ export default {
     "map.get('/:__proto__'); axios.get('/:__proto__', {});",
   ],
   invalid: [
+    {
+      code: "const path = '/files/*/:name?'; app.get(path, h); app.post(path, h);",
+      errors: [{ messageId: 'optionalAfterWildcard', column: 13, endColumn: 30 }],
+    },
     {
       code: "app.get('/files/*/:name?').get(c => c.text('ok'));",
       errors: [{ messageId: 'optionalAfterWildcard', column: 8, endColumn: 25 }],

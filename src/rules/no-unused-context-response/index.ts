@@ -1,6 +1,6 @@
 import type { CreateOnceRule } from '@oxlint/plugins';
 import { isMethodCall, typeName, unwrapTypeAssertions, withTypeWrappers } from '../../analysis/ast';
-import { getContextFunction } from '../../analysis/handlers';
+import { getContextFunction, runtimeParams } from '../../analysis/handlers';
 
 const RESPONSE_METHODS = new Set(['json', 'text', 'html', 'redirect', 'body', 'notFound']);
 
@@ -24,7 +24,9 @@ export const noUnusedContextResponse: CreateOnceRule = {
         if (withTypeWrappers(node).parent?.type !== 'ExpressionStatement') return;
         const object = unwrapTypeAssertions(node.callee.object);
         if (object.type !== 'Identifier') return;
-        const param = getContextFunction(context, object)?.params[0];
+        const handler = getContextFunction(context, object);
+        if (!handler) return;
+        const [param] = runtimeParams(handler);
         if (param?.type !== 'Identifier') return;
         const type = typeName(param.typeAnnotation?.typeAnnotation);
         if (type === 'Request' || type === 'Response') return;

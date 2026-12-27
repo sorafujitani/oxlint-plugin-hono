@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { defineHandler } from 'hono/handler';
 import { expect, test } from 'vitest';
-import { checkCases, leanOutput } from './generated-cases.mjs';
+import { checkCases, checkVariants, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-bypassed-response-validation';
 const helper = "import { defineHandler } from 'hono/handler';\n";
@@ -167,4 +167,22 @@ test('aliases capture the handler at the time of the read', () => {
   const cases = registrations.map(([code, count]) => ({ code: prefix + code, count }));
   expect(cases).toHaveLength(5);
   checkCases(rule, cases);
+});
+
+test('extracting options and rewriting branches preserve validation diagnostics', () => {
+  const groups = [];
+  for (const options of ['{response: schema}', '{}']) {
+    for (const result of ['c.json(user)', 'user']) {
+      const block = `c => { if (ok) return ${result}; return user; }`;
+      const ternary = `c => ok ? ${result} : user`;
+      const alias = helper + `const opts = ${options}; const config = opts; defineHandler(config)`;
+      groups.push([
+        helper + `defineHandler(${options})(${block})`,
+        alias + `(${block})`,
+        helper + `defineHandler(${options})(${ternary})`,
+        alias + `(c => !ok ? user : ${result})`,
+      ]);
+    }
+  }
+  expect(checkVariants(rule, groups)).toEqual([1, 0, 0, 0]);
 });

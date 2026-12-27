@@ -38,6 +38,8 @@ app.get(
 
 The rule checks the final handler passed to `defineHandler` from `hono/handler`, including named and namespace imports. It reports direct returns of `c.req.query(key)`, `c.req.param(key)` and `c.req.header(key)` when the key is a nonempty string literal or a template without substitutions. The key can also be a local `const` initialized with either form. Calling these methods without a key returns an object.
 
+The rule also checks a destructured request such as `({ req }) => req.header('name')`. It follows both branches of a conditional expression and the values on either side of `??`. A fallback such as `c.req.query('q') ?? ''` leaves a supplied string unchanged. Use `c.text()` to send it as plain text.
+
 The rule skips response schemas, unknown options and handlers used only with `respondWith()`. A handler can still send HTML if another route uses the original handler directly.
 
 The check is local to one file. It follows simple aliases of the helper and handlers, including a stored `defineHandler(options)` factory. It does not trace request values through variables, string interpolation or other functions. It cannot reliably determine the response type if options are mutated indirectly or execution order differs from source order.

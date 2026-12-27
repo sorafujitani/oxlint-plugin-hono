@@ -1,9 +1,10 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { mergePath } from 'hono/utils/url';
-import { argumentItems, getStaticString, isMethodCall } from '../../analysis/ast';
+import { argumentItems, isMethodCall } from '../../analysis/ast';
 import { getInstanceInfo } from '../../analysis/instances';
 import { pathParameters } from '../../analysis/paths';
 import { getPathArgument, HANDLER_METHODS } from '../../analysis/routes';
+import { resolveString } from '../../analysis/scope';
 
 const PATH_METHODS = new Set([...HANDLER_METHODS, 'use', 'route', 'mount', 'basePath']);
 
@@ -22,7 +23,7 @@ export const noDuplicatePathParams: CreateOnceRule = {
 
   createOnce(context) {
     function checkPathNode(node: ESTree.Node, receiver: ESTree.Node) {
-      const path = getStaticString(node);
+      const path = resolveString(context, node);
       if (!path?.startsWith('/') || !path.includes(':')) return;
       const prefix = getInstanceInfo(context, receiver).prefix ?? '/';
       // Skip parsing when the entire route has only one possible parameter.

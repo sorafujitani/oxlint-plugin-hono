@@ -31,7 +31,7 @@ The rule offers no automatic fix because the client may expect a specific status
 
 The rule checks the first argument of `c.json()`. It reports the global `undefined`, `void` expressions, function expressions, arrow functions and calls to the global `Symbol`. It skips unknown values and does not inspect nested properties. For example, `c.json({ name: undefined })` sends `{}`.
 
-The context can have any name. It is the first parameter of a route, middleware or `notFound` handler and the second parameter of an `onError` handler. The rule also recognizes explicit `Context` and Hono handler type names.
+The context can have any name. It is the first parameter of a route, middleware or `notFound` handler and the second parameter of an `onError` handler. The rule counts runtime arguments, so a TypeScript `this` parameter does not change these positions. It also recognizes callbacks passed to Hono's `defineHandler()`, `defineHandler(options)()` and `composeHandlers()`, as well as explicit `Context` and Hono handler type names.
 
 The rule uses syntax and local bindings. It cannot verify the origin of every method or type. For `query()` and single-argument route calls such as `app.get(handler)`, it requires a known Hono instance to avoid matching database queries or collection lookups.
 

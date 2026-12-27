@@ -1,6 +1,8 @@
 const file = 'src/rules/no-invalid-json-response/index.ts';
 
 export default [
+  [file, 'runtimeParams(def.node)', 'def.node.params'],
+  [file, 'if (index === 0 && passesContext(context, call)) return true;', ''],
   [file, 'const arg = node.arguments[0];', 'const arg = node.arguments.at(-1);'],
   [file, "value.operator === 'void'", "value.operator === 'typeof'"],
   [file, "case 'ArrowFunctionExpression':", "case 'ArrowFunctionExpression': return false;"],

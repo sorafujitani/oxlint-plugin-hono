@@ -11,6 +11,13 @@ function invalid(code: string) {
 export default {
   valid: [
     helper +
+      'const opts = { response: schema }; const alias = opts; delete opts.response; defineHandler(alias)(c => c.json(user));',
+    helper +
+      'const opts = { response: schema }; const alias = opts; alias.response = null; defineHandler(opts)(c => c.json(user));',
+    helper + 'const a = b, b = a; defineHandler(a)(c => c.json(user));',
+    make + '(c => false ? c.json(user) : user);',
+    make + '(c => ok ? wrap(c.json(user)) : user);',
+    helper +
       'function read(c) { return c.json(user); } read = c => user; defineHandler({ response: schema })(read);',
     helper +
       'const no = undefined; const response = no; defineHandler({ response })(c => c.json(user));',
@@ -45,6 +52,11 @@ export default {
     "import { defineHandler } from 'other'; defineHandler({ response: schema })(c => c.json(user));",
   ],
   invalid: [
+    invalid(
+      helper +
+        'const opts = { response: schema }; const alias = opts; const make = defineHandler(alias); delete opts.response; make(c => c.json(user));',
+    ),
+    { code: make + '(c => ok ? c.json(one) : c.json(two))', errors: [error, error] },
     invalid(
       helper +
         'function read(c) { return c.json(user); } defineHandler({ response: schema })(read); read = c => user;',

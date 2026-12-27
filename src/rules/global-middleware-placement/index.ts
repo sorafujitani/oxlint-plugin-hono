@@ -1,8 +1,8 @@
 import type { CreateOnceRule, Variable } from '@oxlint/plugins';
-import { getStaticString, isMethodCall, unwrapTypeAssertions } from '../../analysis/ast';
+import { isMethodCall, unwrapTypeAssertions } from '../../analysis/ast';
 import { isNewHono } from '../../analysis/instances';
 import { HANDLER_METHODS } from '../../analysis/routes';
-import { findVariable } from '../../analysis/scope';
+import { findVariable, resolveString } from '../../analysis/scope';
 
 export const globalMiddlewarePlacement: CreateOnceRule = {
   meta: {
@@ -49,7 +49,7 @@ export const globalMiddlewarePlacement: CreateOnceRule = {
         const propertyName = node.callee.property.name;
 
         if (propertyName === 'use') {
-          const path = getStaticString(node.arguments[0]);
+          const path = resolveString(context, node.arguments[0]);
           const isGlobal = path === null || path === '*' || path === '/*';
           if (isGlobal && routeDefined) {
             context.report({
@@ -59,7 +59,7 @@ export const globalMiddlewarePlacement: CreateOnceRule = {
           }
         } else if (
           HANDLER_METHODS.has(propertyName) &&
-          !(node.arguments.length === 1 && getStaticString(node.arguments[0]) !== null)
+          !(node.arguments.length === 1 && resolveString(context, node.arguments[0]) !== null)
         ) {
           honoInstances.set(variable, true);
         }
