@@ -1,6 +1,8 @@
-Rules, handler utilities, presets and tests are adapted from eslint-plugin-hono
-1.5.0 (https://github.com/ouka-lab/eslint-plugin-hono), Copyright (c) 2025 Kanon.
-See LICENSE for the MIT terms.
+This project includes portions adapted from eslint-plugin-hono
+v1.5.0 (https://github.com/ouka-lab/eslint-plugin-hono),
+Copyright (c) 2025 Kanon, licensed under the MIT License.
+
+See LICENSE for the full license text.
 
 The bundled Hono router constants and URL utilities, as well as the adapted
 path logic, are also covered by the following notice
