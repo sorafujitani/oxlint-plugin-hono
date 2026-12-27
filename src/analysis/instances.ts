@@ -1,8 +1,8 @@
 import type { Context, ESTree, Variable } from '@oxlint/plugins';
 import { mergePath } from 'hono/utils/url';
-import { getStaticString, isMethodCall, unwrapTypeAssertions, type MethodCall } from './ast';
+import { isMethodCall, unwrapTypeAssertions, type MethodCall } from './ast';
 import { ROUTE_METHODS } from './routes';
-import { findVariable, isReassigned } from './scope';
+import { findVariable, isReassigned, resolveString } from './scope';
 
 const INSTANCE_METHODS = new Set([
   ...ROUTE_METHODS,
@@ -49,9 +49,13 @@ export function getInstanceKey(context: Context, receiver: ESTree.Node): Instanc
   return findVariable(context.sourceCode.getScope(node), node.name) ?? node;
 }
 
-export function getBasePath(prefix: string | null, node: MethodCall): string | null {
+export function getBasePath(
+  context: Context,
+  prefix: string | null,
+  node: MethodCall,
+): string | null {
   if (prefix === null) return null;
-  const path = getStaticString(node.arguments[0]);
+  const path = resolveString(context, node.arguments[0]);
   return path === null ? null : mergePath(prefix, path);
 }
 
@@ -79,7 +83,7 @@ function resolveInstance(context: Context, key: InstanceKey): InstanceInfo {
   if (!isHonoMethodCall(key)) return { isHono: isNewHono(key), prefix: '/' };
   const info = getInstanceInfo(context, key.callee.object);
   return key.callee.property.name === 'basePath'
-    ? { isHono: info.isHono, prefix: getBasePath(info.prefix, key), basePathCall: key }
+    ? { isHono: info.isHono, prefix: getBasePath(context, info.prefix, key), basePathCall: key }
     : info;
 }
 

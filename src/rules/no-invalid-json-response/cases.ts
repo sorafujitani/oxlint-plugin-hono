@@ -6,6 +6,10 @@ function invalid(code: string) {
 
 export default {
   valid: [
+    "import { defineHandler } from 'other'; defineHandler(c => c.json(undefined));",
+    'function defineHandler(f) { return f; } defineHandler(c => c.json(undefined));',
+    "import { defineHandler } from 'hono/handler'; defineHandler({})((c, data) => data.json(undefined));",
+    'app.onError(function(this: void, err, c) { return err.json(undefined); });',
     "app.get('/', c => (other?.json!)(undefined));",
     "app.get('/', c => c.json(null));",
     "app.get('/', c => c.json({ name: undefined }));",
@@ -40,6 +44,12 @@ export default {
     "app.get('/', c => c.json(other.Symbol()));",
   ],
   invalid: [
+    invalid(
+      "import { defineHandler as make } from 'hono/handler'; const send = c => c.json(undefined); make(send);",
+    ),
+    invalid(
+      "import * as h from 'hono/handler'; const make = h.defineHandler({}); make(c => c.json(undefined));",
+    ),
     invalid("app.get('/', c => (c?.json!)(undefined));"),
     invalid('const send: Handler = c => c.json(undefined);'),
     invalid('const handle: ErrorHandler = (err, c) => c.json(undefined);'),

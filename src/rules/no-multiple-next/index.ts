@@ -6,7 +6,12 @@ import {
   withTypeWrappers,
   type Identifier,
 } from '../../analysis/ast';
-import { isDeclaredHandler, isFunctionNode, type FunctionNode } from '../../analysis/handlers';
+import {
+  isDeclaredHandler,
+  isFunctionNode,
+  runtimeParams,
+  type FunctionNode,
+} from '../../analysis/handlers';
 import { HANDLER_METHODS } from '../../analysis/routes';
 import { getSingleDefinition } from '../../analysis/scope';
 
@@ -26,7 +31,7 @@ function isHandlerArgument(node: ESTree.Node): boolean {
 }
 
 function nextParameter(context: Context, fn: FunctionNode): Identifier | null {
-  const [first, second] = fn.params;
+  const [first, second] = runtimeParams(fn);
   if (second?.type !== 'Identifier') return null;
   const annotation = second.typeAnnotation?.typeAnnotation;
   // Hono calls Next without arguments, even when the parameter is named "next".

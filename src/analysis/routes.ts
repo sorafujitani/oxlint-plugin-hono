@@ -1,13 +1,7 @@
 import type { Context, ESTree } from '@oxlint/plugins';
 import { METHODS, METHOD_NAME_ALL_LOWERCASE } from 'hono/router';
-import {
-  argumentItems,
-  getStaticString,
-  isMethodCall,
-  type MethodCall,
-  unwrapTypeAssertions,
-} from './ast';
-import { getConstInitializer, getSingleDefinition } from './scope';
+import { argumentItems, isMethodCall, type MethodCall, unwrapTypeAssertions } from './ast';
+import { getConstInitializer, getSingleDefinition, resolveString } from './scope';
 
 export const ROUTE_METHODS = new Set<string>([...METHODS, METHOD_NAME_ALL_LOWERCASE]);
 
@@ -39,7 +33,7 @@ export function canBeHandler(context: Context, node: ESTree.Argument | undefined
 export function pathVisitor(context: Context, check: (node: ESTree.Node, path: string) => void) {
   function visit(node: ESTree.Node | null | undefined) {
     if (!node) return;
-    const path = getStaticString(node);
+    const path = resolveString(context, node);
     if (path !== null) check(node, path);
   }
 
@@ -48,9 +42,7 @@ export function pathVisitor(context: Context, check: (node: ESTree.Node, path: s
     const name = node.callee.property.name;
     const args = node.arguments;
     if (ROUTE_METHODS.has(name) || name === 'route') {
-      if (args.length < 2) return;
-      const path = getStaticString(args[0]);
-      if (path !== null && canBeHandler(context, args[1])) check(args[0], path);
+      if (args.length >= 2 && canBeHandler(context, args[1])) visit(args[0]);
     } else if (name === 'on' && args.length >= 3 && canBeHandler(context, args[2])) {
       argumentItems(args[1]).forEach(visit);
     } else if (name === 'basePath' && args.length === 1) {

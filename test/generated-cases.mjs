@@ -40,3 +40,24 @@ export function checkCases(rule, cases) {
     );
   }
 }
+
+// Compare diagnostics across rewrites, ignoring only their locations and traversal order.
+export function checkVariants(rule, groups) {
+  const cases = groups.flat().map((code) => ({ code }));
+  const reports = lintCases({ ['hono/' + rule]: 'error' }, cases);
+  const signatures = reports.map((list) =>
+    list.map(({ code, message }) => code + ': ' + message).sort(),
+  );
+  let index = 0;
+  return groups.map(([original, ...variants]) => {
+    const expected = signatures[index++];
+    for (const variant of variants) {
+      assert.deepEqual(
+        signatures[index++],
+        expected,
+        `Diagnostic mismatch for ${rule}\n${original}\n→ ${variant}`,
+      );
+    }
+    return expected.length;
+  });
+}

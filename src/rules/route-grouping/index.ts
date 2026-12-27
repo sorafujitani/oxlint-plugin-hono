@@ -1,7 +1,8 @@
 import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
-import { getStaticString, isMethodCall, unwrapTypeAssertions } from '../../analysis/ast';
+import { isMethodCall, unwrapTypeAssertions } from '../../analysis/ast';
 import { isNewHono } from '../../analysis/instances';
 import { getPathArgument } from '../../analysis/routes';
+import { resolveString } from '../../analysis/scope';
 
 type Group = {
   lastPath: string | null;
@@ -70,7 +71,7 @@ export const routeGrouping: CreateOnceRule = {
         const method = call.callee.property.name;
         const index = order.indexOf(method);
         if (index < 0) continue;
-        const path = getStaticString(getPathArgument(call));
+        const path = resolveString(context, getPathArgument(call));
         if (path === null) continue;
 
         if (active !== group && group.lastPath !== null) {

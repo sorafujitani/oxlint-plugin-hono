@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { expect, test } from 'vitest';
 import { unsupportedRoutePathReason } from '../src/analysis/paths';
-import { checkCases, leanOutput } from './generated-cases.mjs';
+import { checkCases, checkVariants, leanOutput } from './generated-cases.mjs';
 
 const rule = 'no-unsupported-route-path';
 
@@ -84,3 +84,17 @@ test.runIf(process.env.HONO_LEAN)(
     expect(vectors).toEqual(expected);
   },
 );
+
+test('extracting a literal path or prefix into constants preserves route diagnostics', () => {
+  const groups = [];
+  for (const suffix of ['/:name?', '/:name', '/:__proto__', '/:id']) {
+    const path = '/files/*' + suffix;
+    groups.push([
+      `app.get('${path}', h);`,
+      `const path = '${path}'; app.get(path, h);`,
+      `const path = '${path}' as const; const alias = path; app.on('GET', [alias], h);`,
+      `const base = '/files/*'; const path = '${suffix}'; app.basePath(base).get(path, h);`,
+    ]);
+  }
+  expect(checkVariants(rule, groups)).toEqual([1, 0, 1, 0]);
+});

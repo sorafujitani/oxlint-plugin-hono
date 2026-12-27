@@ -2,6 +2,7 @@ const paths = 'src/analysis/paths.ts';
 const rule = 'src/rules/no-unsupported-route-path/index.ts';
 
 export default [
+  [rule, 'resolveConstant(context, node) ?? node', 'node'],
   [paths, String.raw`/\/:__proto__(?!\w)/`, String.raw`/\/:__proto__/`],
   [paths, String.raw`/\/:__proto__(?!\w)/`, String.raw`/\/:__proto__$/`],
   [paths, "if (!fullPath.endsWith('?') || !path.includes('*'))", "if (!path.includes('*'))"],

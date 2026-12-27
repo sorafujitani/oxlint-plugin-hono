@@ -6,6 +6,12 @@ import { contextValue, passesContext } from './handler-helpers';
 
 export type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
+// TypeScript erases the leading this parameter before Hono calls the handler.
+export function runtimeParams(fn: FunctionNode) {
+  const [first] = fn.params;
+  return first?.type === 'Identifier' && first.name === 'this' ? fn.params.slice(1) : fn.params;
+}
+
 export function isInlineFunction(
   node: ESTree.Node | null | undefined,
 ): node is FunctionNode & { type: 'ArrowFunctionExpression' | 'FunctionExpression' } {
@@ -19,7 +25,7 @@ export function isFunctionNode(node: ESTree.Node | null | undefined): node is Fu
 export function getContextFunction(context: Context, identifier: Identifier) {
   const def = getSingleDefinition(context, identifier);
   if (def?.type !== 'Parameter' || !isFunctionNode(def.node)) return null;
-  return def.node.params[0] === def.name ? def.node : null;
+  return runtimeParams(def.node)[0] === def.name ? def.node : null;
 }
 
 export function isDeclaredHandler(

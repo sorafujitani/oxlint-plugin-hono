@@ -6,8 +6,8 @@ import {
   unwrapTypeAssertions,
   withTypeWrappers,
 } from './ast';
-import { isFunctionNode, resolveHandler, type FunctionNode } from './handlers';
-import { findVariable, getConstInitializer, getSingleDefinition, isReassigned } from './scope';
+import { isFunctionNode, resolveHandler, runtimeParams, type FunctionNode } from './handlers';
+import { findVariable, isReassigned, resolveConstant } from './scope';
 
 export function unwrapAwaited(node: ESTree.Node): ESTree.Node {
   let result = unwrapChain(node);
@@ -88,20 +88,13 @@ export function onlyCustomResponses(context: Context, call: ESTree.CallExpressio
 }
 
 function getOptions(context: Context, arg: ESTree.Argument) {
-  const value = unwrapTypeAssertions(arg);
-  if (value.type === 'ObjectExpression') return value;
-  if (value.type !== 'Identifier') return null;
-
-  const variable = findVariable(context.sourceCode.getScope(value), value.name);
-  if (variable?.defs.length !== 1) return null;
-  const init = getConstInitializer(variable.defs[0]);
-  const options = init && unwrapTypeAssertions(init);
+  const options = resolveConstant(context, arg);
   if (options?.type !== 'ObjectExpression') return null;
 
-  // Hono reads the options when creating the factory, before later assignments.
-  for (const { identifier } of variable.references) {
-    if (identifier.range[0] >= arg.range[0]) continue;
-    const prop = member(identifier, 'response');
+  // An earlier write through any alias can change the schema seen by the factory.
+  for (const use of usesOf(context, options)) {
+    if (use.range[0] >= arg.range[0]) continue;
+    const prop = member(use, 'response');
     if (prop) {
       let target = withTypeWrappers(prop);
       if (target.parent?.type === 'ChainExpression') target = withTypeWrappers(target.parent);
@@ -115,7 +108,7 @@ function getOptions(context: Context, arg: ESTree.Argument) {
       )
         return null;
     }
-    const ref = withTypeWrappers(identifier);
+    const ref = withTypeWrappers(use);
     const call = ref.parent;
     if (
       call &&
@@ -126,23 +119,6 @@ function getOptions(context: Context, arg: ESTree.Argument) {
       return null;
   }
   return options;
-}
-
-function resolveConstant(
-  context: Context,
-  node: ESTree.Node,
-  unwrap: (node: ESTree.Node) => ESTree.Node,
-) {
-  let value = unwrap(node);
-  const seen = new Set<ESTree.Node>();
-  while (value.type === 'Identifier') {
-    if (seen.has(value)) return null;
-    seen.add(value);
-    const init = getConstInitializer(getSingleDefinition(context, value));
-    if (!init) break;
-    value = unwrap(init);
-  }
-  return value;
 }
 
 function isFalsyResponse(context: Context, node: ESTree.Node) {
@@ -166,7 +142,7 @@ export function hasResponseSchema(context: Context, options: ESTree.ObjectExpres
     if (name === null) return false;
     if (name !== 'response') continue;
     if (prop.kind !== 'init') return false;
-    const value = resolveConstant(context, prop.value, unwrapTypeAssertions);
+    const value = resolveConstant(context, prop.value);
     return value !== null && !isFalsyResponse(context, value);
   }
   return false;
@@ -182,16 +158,36 @@ export function hasDefaultResponse(context: Context, options: ESTree.ObjectExpre
   });
 }
 
-export function isHandlerContext(context: Context, handler: FunctionNode, node: ESTree.Node) {
+export function isHandlerContext(
+  context: Context,
+  handler: FunctionNode,
+  node: ESTree.Node,
+  property?: string,
+): boolean {
   const receiver = unwrapAwaited(node);
+  if (property && receiver.type === 'MemberExpression') {
+    return (
+      propertyName(receiver.property, receiver.computed) === property &&
+      isHandlerContext(context, handler, receiver.object)
+    );
+  }
   if (receiver.type !== 'Identifier') return false;
-  const [first, second] = handler.params;
-  const arg = first?.type === 'Identifier' && first.name === 'this' ? second : first;
-  const param = arg?.type === 'AssignmentPattern' ? arg.left : arg;
-  if (param?.type !== 'Identifier') return false;
   const variable = findVariable(context.sourceCode.getScope(receiver), receiver.name);
+  if (variable?.defs.length !== 1) return false;
+  const binding = variable.defs[0].name;
+  if (binding.type !== 'Identifier' || isReassigned(variable, binding)) return false;
+
+  const [first] = runtimeParams(handler);
+  const param = first?.type === 'AssignmentPattern' ? first.left : first;
+  if (!property) return param === binding;
   return (
-    variable?.defs.length === 1 && variable.defs[0].name === param && !isReassigned(variable, param)
+    param?.type === 'ObjectPattern' &&
+    param.properties.some(
+      (field) =>
+        field.type === 'Property' &&
+        field.value === binding &&
+        propertyName(field.key, field.computed) === property,
+    )
   );
 }
 
@@ -262,6 +258,18 @@ export function visitReturnedMethods(
 
   function visit(node: ESTree.Node, handler: FunctionNode) {
     const value = unwrapAwaited(node);
+    if (value.type === 'ConditionalExpression') {
+      const test = unwrapAwaited(value.test);
+      if (test.type !== 'Literal' || test.value) visit(value.consequent, handler);
+      if (test.type !== 'Literal' || !test.value) visit(value.alternate, handler);
+      return;
+    }
+    if (value.type === 'LogicalExpression' && value.operator === '??') {
+      visit(value.left, handler);
+      const left = unwrapAwaited(value.left);
+      if (left.type !== 'Literal' || left.value === null) visit(value.right, handler);
+      return;
+    }
     if (value.type !== 'CallExpression') return;
     const callee = unwrapChain(value.callee);
     if (callee.type === 'MemberExpression') check(value, callee, handler);

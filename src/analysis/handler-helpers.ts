@@ -1,29 +1,14 @@
 import type { ESTree, Context } from '@oxlint/plugins';
 import { getStaticString, unwrapTypeAssertions } from './ast';
-import { findVariable, getConstInitializer, isReassigned } from './scope';
+import { findVariable, isReassigned, resolveConstant, valueDefinition } from './scope';
 
-// Follow local constants, stopping at the value passed to a handler helper or route.
 export function contextValue(context: Context, node: ESTree.Node) {
-  let value = unwrapTypeAssertions(node);
-  const seen = new Set<ESTree.Node>();
-  while (value.type === 'Identifier' && !seen.has(value)) {
-    seen.add(value);
-    const variable = findVariable(context.sourceCode.getScope(value), value.name);
-    if (!variable) break;
-    const defs = variable.defs.filter(
-      ({ node }) =>
-        node.type !== 'TSTypeAliasDeclaration' &&
-        node.type !== 'TSInterfaceDeclaration' &&
-        node.type !== 'TSDeclareFunction',
-    );
-    if (defs.length !== 1) break;
-    const [def] = defs;
-    if (def.type === 'FunctionName' && !isReassigned(variable, value)) return def.node;
-    const init = getConstInitializer(def);
-    if (!init) break;
-    value = unwrapTypeAssertions(init);
-  }
-  return value;
+  const value = resolveConstant(context, node) ?? node;
+  if (value.type !== 'Identifier') return value;
+  const variable = findVariable(context.sourceCode.getScope(value), value.name);
+  if (!variable) return value;
+  const def = valueDefinition(variable);
+  return def?.type === 'FunctionName' && !isReassigned(variable, value) ? def.node : value;
 }
 
 function helperName(context: Context, node: ESTree.Node): string | null {

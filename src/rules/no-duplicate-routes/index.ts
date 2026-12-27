@@ -1,14 +1,13 @@
-import type { CreateOnceRule, ESTree } from '@oxlint/plugins';
+import type { Context, CreateOnceRule, ESTree } from '@oxlint/plugins';
 import { METHOD_NAME_ALL } from 'hono/router';
 import { mergePath } from 'hono/utils/url';
 import {
   argumentItems,
-  getStaticString,
   isTypeWrapper,
   unwrapTypeAssertions,
   type MethodCall,
 } from '../../analysis/ast';
-import { isInlineFunction, resolveHandler } from '../../analysis/handlers';
+import { isInlineFunction, resolveHandler, runtimeParams } from '../../analysis/handlers';
 import {
   getBasePath,
   getInstanceKey,
@@ -23,7 +22,7 @@ import {
   unsupportedRoutePathReason,
 } from '../../analysis/paths';
 import { ROUTE_METHODS } from '../../analysis/routes';
-import { isReassigned } from '../../analysis/scope';
+import { isReassigned, resolveString } from '../../analysis/scope';
 
 const UNCONDITIONAL_PARENTS = new Set<string>([
   'CallExpression',
@@ -79,9 +78,9 @@ function matchKey(path: string): string {
 
 // Only an omitted path (undefined) can default to the current path or the wildcard for use().
 // A dynamic path (null) makes the current path unknown.
-function routePath(args: ESTree.Argument[]): string | null | undefined {
+function routePath(context: Context, args: ESTree.Argument[]): string | null | undefined {
   const first = args[0];
-  const path = getStaticString(first);
+  const path = resolveString(context, first);
   if (!first || path !== null) return path;
   const value = unwrapTypeAssertions(first);
   if (args.length === 1 || isInlineFunction(value) || value.type === 'CallExpression')
@@ -206,12 +205,12 @@ export const noDuplicateRoutes: CreateOnceRule = {
 
     function isMiddleware(node: MethodCall): boolean {
       const fn = lastHandler(node);
-      return !!fn && fn.params.length >= 2;
+      return !!fn && runtimeParams(fn).length >= 2;
     }
 
     function handleRouteMethod(ref: InstanceRef, node: MethodCall) {
       const method = node.callee.property.name.toUpperCase();
-      const path = routePath(node.arguments);
+      const path = routePath(context, node.arguments);
       if (path === undefined) {
         if (ref.lastMethods.has(method)) return;
       } else {
@@ -227,11 +226,11 @@ export const noDuplicateRoutes: CreateOnceRule = {
 
     function handleOn(ref: InstanceRef, node: MethodCall) {
       const [methodArg, pathArg] = node.arguments;
-      const paths = argumentItems(pathArg).map(getStaticString);
+      const paths = argumentItems(pathArg).map((item) => resolveString(context, item));
       setPath(ref, paths.at(-1) ?? null);
       if (node.arguments.length < 3) return;
 
-      const methods = argumentItems(methodArg).map((m) => getStaticString(m)?.toUpperCase());
+      const methods = argumentItems(methodArg).map((m) => resolveString(context, m)?.toUpperCase());
       const middlewareLike = isMiddleware(node);
       for (const path of paths) {
         if (path === null) continue;
@@ -242,17 +241,17 @@ export const noDuplicateRoutes: CreateOnceRule = {
     }
 
     function handleUse(ref: InstanceRef, node: MethodCall) {
-      const path = routePath(node.arguments);
+      const path = routePath(context, node.arguments);
       setPath(ref, path === undefined ? '*' : path);
       if (path === undefined || path === null || node.arguments.length < 2) return;
       // Unknown middleware may continue the request. Only index a known terminal handler.
       const fn = lastHandler(node);
-      if (fn && fn.params.length < 2) addRoute(ref, METHOD_NAME_ALL, path, node, false);
+      if (fn && runtimeParams(fn).length < 2) addRoute(ref, METHOD_NAME_ALL, path, node, false);
     }
 
     function handleRoute(ref: InstanceRef, node: MethodCall) {
       const [pathArg, subArg] = node.arguments;
-      const mountPath = getStaticString(pathArg);
+      const mountPath = resolveString(context, pathArg);
       if (mountPath === null || ref.prefix === null || !subArg) return;
 
       const sub = resolveRef(subArg);
@@ -313,7 +312,7 @@ export const noDuplicateRoutes: CreateOnceRule = {
         }
 
         if (name === 'basePath') {
-          refs.set(node, createRef(ref.table, getBasePath(ref.prefix, node)));
+          refs.set(node, createRef(ref.table, getBasePath(context, ref.prefix, node)));
           return;
         }
 
